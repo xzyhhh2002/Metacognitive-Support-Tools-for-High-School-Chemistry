@@ -1,0 +1,35 @@
+{
+  "name": "chem-meta-reflect",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "高中化学 AI 学习反思与元认知培养系统",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "tsc --noEmit && vite build",
+    "build:static": "tsc --noEmit && vite build --mode static",
+    "preview": "vite preview",
+    "preview:static": "vite preview --mode static",
+    "start": "node server/index.mjs",
+    "serve": "npm run build && node server/index.mjs",
+    "e2e": "node scripts/e2e.mjs",
+    "see": "node scripts/see.mjs"
+  },
+  "dependencies": {
+    "echarts": "5.5.1",
+    "express": "4.21.2",
+    "react": "18.3.1",
+    "react-dom": "18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.12",
+    "@types/react-dom": "18.3.1",
+    "@vitejs/plugin-react": "4.3.3",
+    "autoprefixer": "10.4.20",
+    "postcss": "8.4.47",
+    "tailwindcss": "3.4.17",
+    "typescript": "5.6.3",
+    "vite": "5.4.11"
+  }
+}

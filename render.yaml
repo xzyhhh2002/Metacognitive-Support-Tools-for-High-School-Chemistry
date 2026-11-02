@@ -1,0 +1,26 @@
+# Render 一键部署配置（免费实例可用）
+# 用法：把仓库推到 GitHub → Render 新建 Blueprint → 选择本仓库
+services:
+  - type: web
+    name: chem-meta-reflect
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci && npm run build
+    startCommand: node server/index.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 20.18.0
+      - key: HOST
+        value: 0.0.0.0
+      # 公网模式：访客不能修改模型配置，密钥只能来自下面的环境变量
+      - key: PUBLIC
+        value: "1"
+      # 不配置以下三项也能用：系统会自动使用演示模式
+      - key: OPENAI_BASE_URL
+        value: https://api.deepseek.com/v1
+      - key: OPENAI_MODEL
+        value: deepseek-chat
+      - key: OPENAI_API_KEY
+        sync: false
