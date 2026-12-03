@@ -29,6 +29,24 @@ const BASE = (() => {
 let workerPromise: Promise<unknown> | null = null;
 let loading = false;
 
+/** 初始化/识别各阶段日志，便于在页面里诊断（测试脚本也读它） */
+export interface OcrTrace {
+  at: number;
+  status: string;
+  progress: number;
+}
+const trace: OcrTrace[] = [];
+function pushTrace(status: string, progress = 0) {
+  trace.push({ at: Date.now(), status, progress });
+  if (trace.length > 40) trace.shift();
+  if (typeof window !== 'undefined') {
+    (window as unknown as { __ocrTrace?: OcrTrace[] }).__ocrTrace = trace;
+  }
+}
+export function getOcrTrace(): OcrTrace[] {
+  return trace.slice();
+}
+
 export interface LocalOcrResult {
   text: string;
   confidence: number;
@@ -50,24 +68,50 @@ export function warmupLocalOcr(): void {
   });
 }
 
+function withTimeout<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(message)), ms);
+    p.then(
+      (v) => {
+        clearTimeout(timer);
+        resolve(v);
+      },
+      (e) => {
+        clearTimeout(timer);
+        reject(e);
+      },
+    );
+  });
+}
+
 async function getWorker() {
   if (workerPromise) return workerPromise;
   workerPromise = (async () => {
+    pushTrace('import-lib');
     const { createWorker } = await import('tesseract.js');
-    const worker = await createWorker(['chi_sim', 'eng'], 1, {
-      workerPath: `${BASE}ocr/worker.min.js`,
-      corePath: `${BASE}ocr`,
-      langPath: `${BASE}ocr`,
-      // 注意：GitHub Pages 会给 .gz 自动加 Content-Encoding: gzip，
-      // 浏览器已经解压过一次，tesseract 再解压就会失败（实测报
-      // “Error opening data file ./chi_sim.traineddata”）。
-      // 因此这里托管未压缩的 .traineddata，并关闭 gzip。
-      gzip: false,
-      cacheMethod: 'none',
-      logger: () => {},
-    });
+    pushTrace('creating-worker');
+    const worker = await withTimeout(
+      createWorker(['chi_sim', 'eng'], 1, {
+        workerPath: `${BASE}ocr/worker.min.js`,
+        corePath: `${BASE}ocr`,
+        langPath: `${BASE}ocr`,
+        // 注意：GitHub Pages 会给 .gz 自动加 Content-Encoding: gzip，
+        // 浏览器已经解压过一次，tesseract 再解压就会失败。
+        // 因此这里托管未压缩的 .traineddata，并关闭 gzip。
+        gzip: false,
+        cacheMethod: 'none',
+        logger: (m: { status?: string; progress?: number }) => pushTrace(m.status || 'log', m.progress || 0),
+      }),
+      90000,
+      '识别引擎初始化超时（90 秒）。可能是模型文件下载失败，或当前网络无法加载 15 MB 的识别资源。',
+    );
+    pushTrace('worker-ready');
     return worker;
   })();
+  workerPromise.catch(() => {
+    workerPromise = null;
+    loading = false;
+  });
   return workerPromise;
 }
 
@@ -253,11 +297,18 @@ export function structureText(raw: string): { fields: OcrFields; flags: string[]
 
 export async function recognizeLocal(imageDataUrl: string): Promise<LocalOcrResult> {
   const started = Date.now();
+  pushTrace('recognize-start');
   const worker = (await getWorker()) as {
     recognize: (img: string) => Promise<{ data: { text: string; confidence: number } }>;
   };
   const prepared = await preprocess(imageDataUrl);
-  const { data } = await worker.recognize(prepared);
+  pushTrace('recognize-call');
+  const { data } = await withTimeout(
+    worker.recognize(prepared),
+    120000,
+    '识别超时（120 秒）。图片可能过大，或本机性能不足；你可以直接手动录入题目。',
+  );
+  pushTrace('recognize-done', 1);
   // tidy() 也会作用于原始文本，便于“查看原始识别文本”时不带满屏空格
   const { fields, flags } = structureText(data.text || '');
   return {
