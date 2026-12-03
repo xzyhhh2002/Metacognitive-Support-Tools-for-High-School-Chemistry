@@ -75,7 +75,13 @@ const mark = (name) => {
 
 await send('Page.enable');
 await send('Runtime.enable');
-await ev(`(() => { Object.keys(localStorage).filter(k=>k.startsWith('chem-meta')).forEach(k=>localStorage.removeItem(k)); return true })()`).catch(() => {});
+// 必须先落到站点上才能访问 localStorage（about:blank 会抛 SecurityError）
+await send('Page.navigate', { url: BASE });
+await sleep(900);
+await ev(
+  `(() => { Object.keys(localStorage).filter(k=>k.startsWith('chem-meta')).forEach(k=>localStorage.removeItem(k)); return true })()`,
+);
+await sleep(300);
 
 /* ---- 预热（演示前会做，不计入 3 分钟）---- */
 await send('Page.navigate', { url: `${BASE}#/review/upload` });
