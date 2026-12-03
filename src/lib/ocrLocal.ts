@@ -58,7 +58,11 @@ async function getWorker() {
       workerPath: `${BASE}ocr/worker.min.js`,
       corePath: `${BASE}ocr`,
       langPath: `${BASE}ocr`,
-      gzip: true,
+      // 注意：GitHub Pages 会给 .gz 自动加 Content-Encoding: gzip，
+      // 浏览器已经解压过一次，tesseract 再解压就会失败（实测报
+      // “Error opening data file ./chi_sim.traineddata”）。
+      // 因此这里托管未压缩的 .traineddata，并关闭 gzip。
+      gzip: false,
       cacheMethod: 'none',
       logger: () => {},
     });
