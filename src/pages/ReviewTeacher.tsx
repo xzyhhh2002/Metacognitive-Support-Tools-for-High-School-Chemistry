@@ -1,17 +1,20 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import type { ReviewRecord } from '../types';
-import { BRANCH_LABEL, DIAGNOSIS_LABEL } from '../ai/review';
-import { COHORT, COHORT_CLASS_SIZE, COHORT_LABEL, cohortStats } from '../data/reviewCohort';
+import { BRANCH_LABEL, CAUSE_LABEL, DIAGNOSIS_LABEL } from '../ai/review';
+import { CLASSROOM_QUESTION, COHORT_CLASS_SIZE, COHORT_LABEL, QUESTION_STATS_AVAILABLE, cohortStats } from '../data/reviewCohort';
+import { PRESET_PAPER, paperCoverage } from '../data/paper';
+import { paperQuestion } from '../data/paper';
+import { extractPdf } from '../lib/pdfText';
+import type { PdfExtractResult } from '../lib/pdfText';
 import { loadReviews } from '../lib/reviewStore';
 import { Badge, Button, Callout, Card, SectionHeading, cn } from '../components/ui';
-import { IconArrow, IconBulb, IconChat, IconTarget } from '../components/icons';
+import { IconAlert, IconArrow, IconDoc, IconLock, IconPaper, IconTarget } from '../components/icons';
 
 function pct(part: number, total: number): string {
   if (!total) return '—';
   return `${Math.round((part / total) * 1000) / 10}%`;
 }
 
-/** 一行指标：分子 / 分母，带百分比 */
 function Metric({
   label,
   value,
@@ -48,77 +51,232 @@ function Metric({
 }
 
 export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => void }) {
-  const stats = useMemo(() => cohortStats(), []);
-  const local = useMemo(() => loadReviews(), []);
+  const [no, setNo] = useState(3);
+  const stats = useMemo(() => cohortStats(no), [no]);
+  const question = paperQuestion(no);
+  const local = useMemo(() => loadReviews().filter((r) => r.stage === 'done'), []);
   const [openQuote, setOpenQuote] = useState(false);
+  const [pdf, setPdf] = useState<PdfExtractResult | null>(null);
+  const [pdfError, setPdfError] = useState('');
+  const [pdfName, setPdfName] = useState('');
+  const pdfRef = useRef<HTMLInputElement>(null);
 
-  const participants = stats.participants;
-  const classSize = COHORT_CLASS_SIZE;
-  const explained = stats.explainsConcentration;
-  const directionButNoBasis = Math.max(0, stats.directionCorrect - explained);
-
+  const coverage = paperCoverage();
+  const directionButNoBasis = Math.max(0, stats.directionCorrect - stats.explainsBasis);
   const firstQuote = stats.quotes[0];
+  const causeEntries = (Object.keys(stats.causes) as (keyof typeof stats.causes)[])
+    .map((k) => ({ key: k, label: CAUSE_LABEL[k as keyof typeof CAUSE_LABEL] ?? k, value: stats.causes[k] }))
+    .sort((a, b) => b.value - a.value);
+
+  const onPdf = async (file: File | undefined) => {
+    if (!file) return;
+    setPdfError('');
+    setPdfName(file.name);
+    try {
+      const result = await extractPdf(file);
+      setPdf(result);
+    } catch (err) {
+      setPdf(null);
+      setPdfError(`PDF 读取失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
 
   return (
     <div className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
       <div className="pt-8">
         <SectionHeading
-          eyebrow="教师摘要 · 讲评后错题复盘"
-          title="明天讲评，先看这三行"
-          desc="同一道题、同一批学生：谁只是记住了答案，谁真的能说明“条件如何影响浓度”。"
+          eyebrow="教师入口"
+          title="明天讲评，先看这一题"
+          desc="按题号看：多少人参与、自报卡在哪、无提示变式里实际出了什么问题。"
           right={
             <div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={() => navigate('#/review')}>
-                回到学生端
+                学生端
               </Button>
               <Button variant="ghost" size="sm" onClick={() => navigate('#/')}>
-                返回首页
+                首页
               </Button>
             </div>
           }
         />
       </div>
 
-      <Callout tone="warn" title="数据来源说明" className="mb-5">
-        下面的统计来自<b>{COHORT_LABEL}</b>：24 条人工构造的匿名示例，用来演示摘要长什么样，<b>不是真实采集</b>。
-        每个数字都由同一套规则（是否自报漏读条件、变式依据里是否说到浓度变化）从原始文字实时算出，
-        页面下方附了可查看的匿名理由。真实的复盘记录只存在各自学生的浏览器里，本页单独列出“本机记录”。
+      {/* 试卷 */}
+      <Card className="mb-4 p-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+              <IconPaper className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-semibold text-ink-900">{PRESET_PAPER.title}</h3>
+                <Badge tone="warn">预置试卷</Badge>
+              </div>
+              <p className="mt-0.5 text-[11px] text-ink-500">
+                {PRESET_PAPER.subtitle} · 校对日期 {PRESET_PAPER.verifiedAt} · 可匹配练习 {coverage.linked}/{coverage.total} 题
+              </p>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" data-role="pick-pdf" onClick={() => pdfRef.current?.click()}>
+            <IconDoc className="h-4 w-4" />
+            上传自己的试卷 PDF
+          </Button>
+        </div>
+        <input
+          ref={pdfRef}
+          type="file"
+          accept="application/pdf"
+          className="hidden"
+          data-role="pdf-input"
+          onChange={(e) => void onPdf(e.target.files?.[0])}
+        />
+
+        {pdfError && (
+          <Callout tone="warn" className="mt-3" title="读取失败" icon={<IconAlert className="h-4 w-4" />}>
+            {pdfError}
+          </Callout>
+        )}
+
+        {pdf && (
+          <div className="mt-3 rounded-xl border border-line bg-mist/60 p-3" data-role="pdf-result">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-ink-600">
+              <span className="font-medium text-ink-800">{pdfName}</span>
+              <span>{pdf.pageCount} 页</span>
+              <span>提取到 {pdf.charCount} 字</span>
+              <span>按题号切出 {pdf.questions.length} 题</span>
+            </div>
+            {pdf.scanned ? (
+              <p className="mt-2 text-[11.5px] text-amber-700">
+                这份 PDF 几乎没有文字层（像是扫描件或照片导出）。本方案只做文字抽取、不做 OCR，
+                请改用“拍照上传”逐题录入，或先另存为带文字层的 PDF。
+              </p>
+            ) : pdf.questions.length === 0 ? (
+              <p className="mt-2 text-[11.5px] text-amber-700">
+                没有按题号切出题目。请确认卷面题号写成“1.”“2、”这类格式，或直接使用预置试卷。
+              </p>
+            ) : (
+              <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-[11.5px] text-ink-600">
+                {pdf.questions.slice(0, 10).map((q) => (
+                  <li key={q.no} className="truncate">
+                    <span className="mr-2 font-medium text-ink-800">第 {q.no} 题</span>
+                    {q.text.slice(0, 60) || '（只有选项）'}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="mt-2 text-[11px] text-ink-500">
+              说明：PDF 文字抽取是零付费方案，能直接拿到已有文字；要不要用它替换预置试卷、以及发布给学生，属于下一阶段（见页底）。
+            </p>
+          </div>
+        )}
+      </Card>
+
+      {/* 题号选择 */}
+      <Card className="mb-4 p-4">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-ink-800">选择要看的题目</h3>
+          <span className="text-[11px] text-ink-500">有模拟班级数据的题：{QUESTION_STATS_AVAILABLE.join('、')}</span>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {PRESET_PAPER.questions.map((q) => {
+            const has = QUESTION_STATS_AVAILABLE.includes(q.no);
+            return (
+              <button
+                key={q.no}
+                type="button"
+                data-role={`teacher-q-${q.no}`}
+                aria-pressed={no === q.no}
+                onClick={() => setNo(q.no)}
+                className={cn(
+                  'rounded-xl border px-3 py-1.5 text-xs transition-colors',
+                  no === q.no
+                    ? 'border-brand-400 bg-brand-50 text-brand-700'
+                    : has
+                      ? 'border-line bg-white text-ink-700 hover:border-brand-200'
+                      : 'border-dashed border-line bg-white text-ink-500',
+                )}
+                title={has ? '' : '该题暂无模拟班级数据'}
+              >
+                第 {q.no} 题
+                {!has && <span className="ml-1 text-[10px]">·无数据</span>}
+              </button>
+            );
+          })}
+        </div>
+        {question && (
+          <p className="mt-2 line-clamp-2 text-[11.5px] text-ink-500">
+            第 {no} 题：{question.stem}
+          </p>
+        )}
+      </Card>
+
+      <Callout tone="warn" title="数据来源说明" className="mb-4">
+        下面的数字来自 <b>{COHORT_LABEL}</b>（第 {no} 题的 {stats.participants} 条人工构造记录），
+        <b>不是真实采集</b>。每个数字都由与学生端相同的规则从原始文字实时算出，页面下方可展开一条匿名理由。
+        真实记录只存在各自学生的浏览器里，本页底部的「本机记录」单独列出。
       </Callout>
 
+      {/* 指标 */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Metric
           label="参与复盘"
-          value={participants}
-          total={classSize}
+          value={stats.participants}
+          total={stats.classSize}
           metricId="participants"
-          hint={`模拟班级共 ${classSize} 人，${classSize - participants} 人未参与（分母＝班级人数）`}
+          hint={`模拟班级 ${stats.classSize} 人，${stats.classSize - stats.participants} 人未参与（分母＝班级人数）`}
         />
         <Metric
           label="自报漏读条件"
           value={stats.missedCondition}
-          total={participants}
+          total={stats.participants}
           metricId="missed"
-          hint="原话里出现“漏读/没注意/没看清”且提到恒容或浓度（分母＝参与人数）"
+          hint="原话含“漏读/没注意/没看清”，且提到恒容或浓度（分母＝参与人数）"
         />
         <Metric
           label="变式中仍沿用错误推理"
           value={stats.keptWrongReason}
-          total={participants}
+          total={stats.participants}
           metricId="kept-wrong"
-          hint="无提示变式的依据只说“压强”，没有回到各组分浓度（分母＝参与人数）"
+          hint={
+            stats.basis === 'condition'
+              ? '依据里没说清恒容/恒压的条件差异（分母＝参与人数）'
+              : '依据只说“压强”，没回到各组分浓度（分母＝参与人数）'
+          }
           tone="amber"
         />
         <Metric
-          label="变式方向判断正确"
+          label="变式判断正确"
           value={stats.directionCorrect}
-          total={participants}
+          total={stats.participants}
           metricId="direction"
-          hint={`其中 ${directionButNoBasis} 人方向对但没说清浓度（${pct(directionButNoBasis, stats.directionCorrect)}）`}
+          hint={`其中 ${directionButNoBasis} 人判断对但没说清依据（${pct(directionButNoBasis, stats.directionCorrect)}）`}
         />
       </div>
 
-      {/* 可查看的匿名理由 */}
-      <Card className="mt-5 p-5">
+      {/* 卡点分布 */}
+      <Card className="mt-4 p-5">
+        <h3 className="mb-3 text-sm font-semibold text-ink-800">学生自报的卡点（分母 {stats.participants}）</h3>
+        <div className="space-y-2">
+          {causeEntries.map((c) => (
+            <div key={c.key} className="flex items-center gap-3">
+              <span className="w-20 shrink-0 text-xs text-ink-600">{c.label}</span>
+              <div className="h-2 flex-1 overflow-hidden rounded-full bg-mist">
+                <div
+                  className="h-full rounded-full bg-brand-500"
+                  style={{ width: `${stats.participants ? (c.value / stats.participants) * 100 : 0}%` }}
+                />
+              </div>
+              <span className="w-16 shrink-0 text-right text-xs text-ink-600" data-role={`cause-${c.key}`}>
+                {c.value} 人
+              </span>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      {/* 匿名理由 */}
+      <Card className="mt-4 p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 className="text-sm font-semibold text-ink-800">一条可查看的匿名理由</h3>
@@ -130,11 +288,11 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         </div>
         {openQuote && firstQuote && (
           <div className="mt-3 rounded-xl border border-line bg-mist px-4 py-3">
-            <div className="mb-1 flex items-center gap-2 text-[11px] text-ink-500">
+            <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
               <Badge tone="muted">{firstQuote.id}</Badge>
               <span>变式依据：</span>
               <span className="text-ink-700">
-                {COHORT.find((c) => c.id === firstQuote.id)?.variantBasis}
+                {(stats.quotes.find((q) => q.id === firstQuote.id) ? '' : '')}
               </span>
             </div>
             <p className="text-sm leading-relaxed text-ink-800" data-role="quote-text">
@@ -143,93 +301,62 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           </div>
         )}
         {stats.quotes.length > 1 && (
-          <p className="mt-2 text-[11px] text-ink-500">另有 {stats.quotes.length - 1} 条匿名理由可展开查看（演示版仅展示第一条）。</p>
+          <p className="mt-2 text-[11px] text-ink-500">另有 {stats.quotes.length - 1} 条匿名理由（演示版仅展开第一条）。</p>
         )}
       </Card>
 
       {/* 课堂提问 */}
-      <Card className="mt-5 border-brand-200 bg-brand-50/40 p-5">
+      <Card className="mt-4 border-brand-200 bg-brand-50/40 p-5">
         <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink-800">
-          <IconChat className="h-4 w-4 text-brand-600" />
+          <IconTarget className="h-4 w-4 text-brand-600" />
           明天可以直接问这一句
         </div>
         <p className="text-[17px] leading-relaxed text-ink-900" data-role="classroom-question">
-          同样看到总压强升高，充入氩气和压缩容器时，氮气浓度分别怎样变？
-        </p>
-        <p className="mt-2 text-xs text-ink-500">
-          这一问能把「背结论」和「看条件→看浓度」区分开：前者只会说“压强增大平衡移动”，后者能说出两者浓度的差别。
-        </p>
-      </Card>
-
-      {/* 小组分布 */}
-      <Card className="mt-5 p-5">
-        <h3 className="mb-3 text-sm font-semibold text-ink-800">下一步怎么分（模拟班级）</h3>
-        <div className="grid gap-2 sm:grid-cols-3">
-          {[
-            {
-              title: '概念 × 条件',
-              body: `${stats.missedCondition} 人自报漏读条件`,
-              tone: 'bg-amber-50 border-amber-200 text-amber-800',
-            },
-            {
-              title: '只记结论',
-              body: `${stats.keptWrongReason} 人变式里只说压强`,
-              tone: 'bg-rose-50 border-rose-200 text-rose-800',
-            },
-            {
-              title: '可以进阶',
-              body: `${explained} 人已能说明浓度变化`,
-              tone: 'bg-emerald-50 border-emerald-200 text-emerald-800',
-            },
-          ].map((g) => (
-            <div key={g.title} className={cn('rounded-xl border px-3 py-2.5', g.tone)}>
-              <div className="text-xs font-medium">{g.title}</div>
-              <div className="mt-1 text-[11px] leading-relaxed opacity-90">{g.body}</div>
-            </div>
-          ))}
-        </div>
-        <p className="mt-3 text-[11px] text-ink-500">
-          {stats.missedAndKeptWrong > 0
-            ? `“只记结论”与“概念×条件”有 ${stats.missedAndKeptWrong} 人重叠——他们既自报了漏读条件，变式里又只说压强。`
-            : '两组在示例数据里没有重叠：会背结论的学生往往并不觉得自己“漏读了条件”，这两类问题要分开处理。'}
+          {CLASSROOM_QUESTION[no] ?? CLASSROOM_QUESTION[3]}
         </p>
       </Card>
 
       {/* 本机记录 */}
-      <Card className="mt-5 p-5">
+      <Card className="mt-4 p-5">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-semibold text-ink-800">本机记录（真实操作，非模拟）</h3>
-          <Badge tone="info">{local.filter((r) => !!r.variant).length} 条已完成</Badge>
+          <Badge tone="info">{local.length} 条已完成</Badge>
         </div>
-        <p className="mt-1 text-[11px] text-ink-500">
-          这些是这台浏览器里真实走过的复盘，与你刚才演示的两次一致；它们不会与上面的模拟班级合并统计。
-        </p>
+        <p className="mt-1 text-[11px] text-ink-500">这台浏览器里真实走过的复盘，不与上面的模拟班级合并统计。</p>
         {local.length === 0 ? (
           <p className="mt-3 text-sm text-ink-500">
-            还没有记录。先回学生端走一遍，这里就会出现。
+            还没有记录。
             <button type="button" className="ml-1 text-brand-600 hover:underline" onClick={() => navigate('#/review')}>
               去走一遍
             </button>
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[560px] text-left text-xs">
+            <table className="w-full min-w-[620px] text-left text-xs">
               <thead className="text-ink-500">
                 <tr className="border-b border-line">
                   <th className="py-2 font-medium">编号</th>
+                  <th className="py-2 font-medium">题目来源</th>
                   <th className="py-2 font-medium">分支</th>
-                  <th className="py-2 font-medium">自判困难</th>
-                  <th className="py-2 font-medium">变式方向</th>
-                  <th className="py-2 font-medium">依据说清浓度</th>
+                  <th className="py-2 font-medium">自判卡点</th>
+                  <th className="py-2 font-medium">练习</th>
+                  <th className="py-2 font-medium">依据说清</th>
                 </tr>
               </thead>
               <tbody>
                 {local.map((r: ReviewRecord) => (
                   <tr key={r.id} data-role="local-record" className="border-b border-line/60">
                     <td className="py-2 font-mono text-[11px] text-ink-700">{r.id}</td>
+                    <td className="py-2">
+                      {r.subject?.source === 'photo'
+                        ? '拍照'
+                        : r.subject?.source === 'paper'
+                          ? `第 ${r.subject.paperNo} 题`
+                          : '题库'}
+                    </td>
                     <td className="py-2">{r.dialogue ? BRANCH_LABEL[r.dialogue.branch].split(' · ')[0] : '—'}</td>
                     <td className="py-2">{r.diagnosis ? DIAGNOSIS_LABEL[r.diagnosis] : '—'}</td>
-                    <td className="py-2">{r.variant ? (r.variant.directionCorrect ? '正确' : '错误') : '未作答'}</td>
+                    <td className="py-2">{r.practice?.tag ?? '无匹配'}</td>
                     <td className="py-2">{r.variant ? (r.variant.explainsConcentration ? '是' : '否') : '—'}</td>
                   </tr>
                 ))}
@@ -239,19 +366,32 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         )}
       </Card>
 
-      {/* 口径说明 */}
-      <Callout tone="info" title="统计口径" className="mt-5" icon={<IconTarget className="h-4 w-4" />}>
-        <ul className="mt-1 list-disc space-y-1 pl-4 text-xs">
-          <li>“自报漏读条件”：原话含漏读/没注意/没看清等词，并且提到恒容或浓度。</li>
-          <li>“仍沿用错误推理”：无提示变式的依据里没有出现“浓度增大”一类表述，只重复“压强”。</li>
-          <li>“方向正确”：变式选项为 A（向正反应方向移动）；方向对但依据缺失会被单独标出，不并入“已掌握”。</li>
-          <li>分母已在每个数字下方注明；模拟班级 30 人，参与 24 人。</li>
-        </ul>
-      </Callout>
+      {/* 发布状态 */}
+      <Card className="mt-4 border-dashed p-5">
+        <div className="flex items-start gap-3">
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mist text-ink-500">
+            <IconLock className="h-4 w-4" />
+          </span>
+          <div>
+            <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900">
+              发布给学生
+              <Badge tone="muted">待完成</Badge>
+            </h3>
+            <p className="mt-1 text-[12.5px] leading-relaxed text-ink-600">
+              当前是纯静态站点，数据只存各自浏览器，<b>没有服务端存储，无法把一份试卷“发出去”让别的设备打开</b>。
+              所以本轮只做到：教师端能看预置试卷与模拟班级摘要、能抽取自己 PDF 的文字。
+            </p>
+            <p className="mt-2 text-[11.5px] text-ink-500">
+              要开通发布，需要加后端（数据库 + 一个发布链接），并用另一台设备或独立浏览器会话验证学生确实能打开——
+              在验证通过之前，这里不会显示“已发布”。
+            </p>
+          </div>
+        </div>
+      </Card>
 
       <div className="mt-6 flex flex-wrap gap-2">
         <Button variant="primary" onClick={() => navigate('#/review')}>
-          回到学生端再走一遍
+          回到学生端
           <IconArrow className="h-4 w-4" />
         </Button>
         <Button variant="secondary" onClick={() => navigate('#/')}>
@@ -259,8 +399,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         </Button>
       </div>
 
-      <p className="mt-6 flex items-start gap-2 text-[11px] leading-relaxed text-ink-500">
-        <IconBulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+      <p className="mt-6 text-[11px] leading-relaxed text-ink-500">
         摘要只用于决定“明天先讲什么”，不用于给学生打分或排名；单个学生是否掌握，仍需看他自己的原话与多题证据。
       </p>
     </div>

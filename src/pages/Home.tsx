@@ -1,372 +1,262 @@
 import { useMemo, useState } from 'react';
 import type { UnitId } from '../types';
 import { units, getUnitQuestions } from '../data';
+import { PRESET_PAPER, paperCoverage } from '../data/paper';
+import { loadReviews } from '../lib/reviewStore';
 import { STATIC_DEMO } from '../config';
 import { Button, Badge, Card, cn } from '../components/ui';
-import { IconArrow, IconBulb, IconChat, IconCheck, IconRoute, IconTarget, IconSpark } from '../components/icons';
+import { IconArrow, IconCamera, IconCheck, IconPaper, IconSettings, IconTarget } from '../components/icons';
 import type { HomeProps } from './types';
 
-const MODE_OPTIONS = [
-  { v: 'demo' as const, t: '演示模式', d: '无需密钥，使用内置分支对话' },
-  { v: 'live' as const, t: '真实 AI 模式', d: '需服务端已配置模型接口' },
-];
-
 const SCAFFOLD_OPTIONS: { value: 1 | 2 | 3; title: string; desc: string }[] = [
-  { value: 1, title: '完整引导', desc: '分环节追问，帮你说清错误从哪来' },
-  { value: 2, title: '适度引导', desc: '只给开放式问题，由你主动提出反思' },
-  { value: 3, title: '最小干预', desc: '只留一句提醒，尽量独立完成' },
+  { value: 1, title: '完整引导', desc: '分环节追问' },
+  { value: 2, title: '适度引导', desc: '只给开放问题' },
+  { value: 3, title: '最小干预', desc: '尽量独立完成' },
 ];
 
-const PRINCIPLES = [
-  {
-    icon: <IconTarget className="h-5 w-5" />,
-    title: '先判断，再验证',
-    body: '自评提交即锁定。',
-  },
-  {
-    icon: <IconChat className="h-5 w-5" />,
-    title: 'AI 只问，不替答',
-    body: '一次只问一个。',
-  },
-  {
-    icon: <IconRoute className="h-5 w-5" />,
-    title: '脚手架会撤走',
-    body: '最后一关没有 AI。',
-  },
+const MODE_OPTIONS = [
+  { v: 'demo' as const, t: '演示模式', d: '无需密钥' },
+  { v: 'live' as const, t: '真实 AI', d: '需服务端配置' },
 ];
 
 export function Home({ sessions, settings, saveSettings, onStart, onResume, navigate }: HomeProps) {
   const [unitId, setUnitId] = useState<UnitId>('equilibrium');
   const [scaffold, setScaffold] = useState<1 | 2 | 3>(settings.scaffold);
   const [mode, setMode] = useState<'demo' | 'live'>(STATIC_DEMO ? 'demo' : settings.aiMode);
+  const [showUnitPanel, setShowUnitPanel] = useState(false);
 
   const latest = useMemo(() => {
     if (!sessions.length) return null;
     return [...sessions].sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : -1))[0];
   }, [sessions]);
 
+  const openReview = useMemo(() => loadReviews().find((r) => r.stage !== 'done'), []);
   const selected = units.find((u) => u.id === unitId)!;
   const qCount = getUnitQuestions(unitId).length;
+  const coverage = paperCoverage();
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-20 sm:px-6">
-      {/* ---------------- Hero ---------------- */}
-      <section className="grid items-center gap-10 pt-10 pb-14 sm:pt-14 lg:grid-cols-[1.05fr_0.95fr] lg:gap-14">
-        <div className="animate-fade-up">
-          <Badge tone="info" className="mb-5">
-            <IconSpark className="h-3.5 w-3.5" />
-            高中化学 · 元认知训练
-          </Badge>
-          <h1 className="text-[34px] font-semibold leading-[1.18] tracking-tight text-ink-900 sm:text-[44px]">
-            先看清自己，
-            <br className="hidden sm:block" />
-            再开始学<span className="text-brand-600">。</span>
-          </h1>
-          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-ink-500">
-            AI 只提问、不给答案，差距留给你自己说清楚。
-          </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3">
-            <Button variant="primary" size="lg" onClick={() => onStart(unitId, scaffold, mode)}>
-              开始本轮学习
-              <IconArrow className="h-4 w-4" />
-            </Button>
-            {latest && (
-              <Button variant="secondary" size="lg" onClick={() => onResume(latest.id)}>
-                继续上次：{latest.unitName}
-              </Button>
-            )}
-          </div>
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-ink-500">
-            <span className="inline-flex items-center gap-1.5">
-              <IconCheck className="h-3.5 w-3.5 text-emerald-500" />
-              免注册，无需 API 密钥
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <IconCheck className="h-3.5 w-3.5 text-emerald-500" />
-              数据只存在本机浏览器
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <IconCheck className="h-3.5 w-3.5 text-emerald-500" />
-              匿名会话编号
-            </span>
-          </div>
-        </div>
+    <div className="mx-auto w-full max-w-5xl px-4 pb-16 sm:px-6">
+      {/* ---------------- 主入口 ---------------- */}
+      <section className="pt-8 sm:pt-12">
+        <Badge tone="info" className="mb-4">
+          高中化学 · 元认知训练
+        </Badge>
+        <h1 className="text-[28px] font-semibold leading-[1.2] tracking-tight text-ink-900 sm:text-[38px]">
+          先看清自己，
+          <br className="hidden sm:block" />
+          再开始学<span className="text-brand-600">。</span>
+        </h1>
+        <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink-500 sm:text-[15px]">
+          AI 只提问、不给答案，差距留给你自己说清楚。
+        </p>
 
-        {/* 数据对照示意卡 */}
-        <div className="relative">
-          <div className="pointer-events-none absolute -inset-6 rounded-[2rem] bg-[radial-gradient(60%_60%_at_60%_30%,rgba(89,164,255,0.16),transparent)]" />
-          <Card className="relative p-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-[11px] uppercase tracking-[0.16em] text-ink-500">本次对照</div>
-                <div className="mt-1 text-sm font-medium text-ink-800">化学平衡 · 第 1 次学习</div>
-              </div>
-              <Badge tone="muted">SESSION</Badge>
-            </div>
-
-            <div className="mt-5 space-y-4">
-              <CompareBar label="你的自评" value={82} tone="brand" note="“平衡常数和勒夏特列我都掌握了”" />
-              <CompareBar label="实际正确率" value={58} tone="rose" note="概念辨析 4/6，典型例题 2/4" />
-            </div>
-
-            <div className="mt-5 rounded-xl bg-brand-50/80 px-4 py-3">
-              <div className="flex items-start gap-2">
-                <IconBulb className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
-                <p className="text-[13px] leading-relaxed text-ink-600">
-                  “四道题你都打了满分信心，错了两道——当时是怎么判断的？”
-                </p>
-              </div>
-            </div>
-
-            <div className="mt-5 grid grid-cols-5 gap-1.5">
-              {['自评', '验证', '对话', '总结', '报告'].map((s, i) => (
-                <div key={s} className="text-center">
-                  <div
-                    className={cn(
-                      'mx-auto h-1.5 rounded-full',
-                      i < 2 ? 'bg-brand-500' : 'bg-brand-100',
-                    )}
-                  />
-                  <div className="mt-1.5 text-[10px] text-ink-500">{s}</div>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-      </section>
-
-      {/* ---------------- 讲评后复盘入口 ---------------- */}
-      <section className="pb-10">
-        <Card className="flex flex-wrap items-center justify-between gap-4 border-brand-200 bg-brand-50/50 p-4 sm:p-5">
+        {/* 主入口：复盘一道错题 */}
+        <Card className="mt-5 border-brand-300 p-5 sm:p-6">
           <div className="flex items-start gap-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand-600">
-              <IconChat className="h-4 w-4" />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+              <IconPaper className="h-5 w-5" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-sm font-semibold text-ink-900">讲评后错题复盘</h3>
-                <Badge tone="info">演示案例</Badge>
-              </div>
-              <p className="mt-0.5 text-xs text-ink-500">
-                老师讲过的一道题 + 一道无提示变式：看你记住的是答案，还是条件。
-              </p>
-            </div>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => navigate('#/review')}>
-            进入复盘
-            <IconArrow className="h-4 w-4" />
-          </Button>
-        </Card>
-      </section>
-
-      {/* ---------------- 理念 ---------------- */}
-      <section className="grid gap-4 sm:grid-cols-3">
-        {PRINCIPLES.map((p) => (
-          <Card key={p.title} className="p-5">
-            <div className="mb-3 grid h-9 w-9 place-items-center rounded-lg bg-brand-50 text-brand-600">
-              {p.icon}
-            </div>
-            <h3 className="text-sm font-semibold text-ink-800">{p.title}</h3>
-            <p className="mt-1.5 text-[13px] leading-relaxed text-ink-500">{p.body}</p>
-          </Card>
-        ))}
-      </section>
-
-      {/* ---------------- 单元选择 ---------------- */}
-      <section className="mt-14">
-        <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <h2 className="text-xl font-semibold tracking-tight text-ink-900">选择学习单元</h2>
-          <span className="chip">共 {units.length} 个单元</span>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
-          {units.map((u) => {
-            const count = getUnitQuestions(u.id).length;
-            const active = u.id === unitId;
-            return (
-              <button
-                key={u.id}
-                type="button"
-                onClick={() => setUnitId(u.id)}
-                aria-pressed={active}
-                className={cn(
-                  'group relative rounded-2xl border bg-white p-5 text-left transition-all',
-                  active
-                    ? 'border-brand-400 shadow-[0_0_0_4px_rgba(47,131,247,0.1)]'
-                    : 'border-line hover:border-brand-200 hover:shadow-card',
-                )}
-              >
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-base font-semibold text-ink-900">{u.name}</h3>
-                      {u.fullDemo && <Badge tone="info">完整演示</Badge>}
-                    </div>
-                    <p className="mt-1 text-xs text-ink-500">{u.subtitle}</p>
-                  </div>
-                  <span
-                    className={cn(
-                      'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border text-white transition-colors',
-                      active ? 'border-brand-500 bg-brand-500' : 'border-line bg-white',
-                    )}
-                  >
-                    {active && <IconCheck className="h-3 w-3" strokeWidth={3} />}
-                  </span>
-                </div>
-                <p className="mt-3 text-[13px] leading-relaxed text-ink-500 line-clamp-1">{u.description}</p>
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-500">
-                  <span>{u.kcs.length} 个知识点</span>
-                  <span>{count} 道题</span>
-                  <span>5 环节苏格拉底对话</span>
-                </div>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ---------------- 本轮设置 ---------------- */}
-      <section className="mt-8">
-        <Card className="p-5 sm:p-6">
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div>
-              <h3 className="text-sm font-semibold text-ink-800">AI 引导强度</h3>
-              <div className="mt-3 grid gap-2 sm:grid-cols-3">
-                {SCAFFOLD_OPTIONS.map((opt) => (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    onClick={() => setScaffold(opt.value)}
-                    aria-pressed={scaffold === opt.value}
-                    className={cn(
-                      'rounded-xl border px-3 py-3 text-left transition-all',
-                      scaffold === opt.value
-                        ? 'border-brand-400 bg-brand-50/60'
-                        : 'border-line bg-white hover:border-brand-200',
-                    )}
-                  >
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={cn(
-                          'h-2 w-2 rounded-full',
-                          scaffold === opt.value ? 'bg-brand-500' : 'bg-line',
-                        )}
-                      />
-                      <span className="text-sm font-medium text-ink-800">{opt.title}</span>
-                    </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-ink-500">{opt.desc}</p>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="lg:border-l lg:border-line lg:pl-6">
-              <h3 className="text-sm font-semibold text-ink-800">运行模式</h3>
-              <div className="mt-3 space-y-2">
-                {MODE_OPTIONS.filter((m) => !STATIC_DEMO || m.v === 'demo').map((m) => (
-                  <button
-                    key={m.v}
-                    type="button"
-                    onClick={() => setMode(m.v)}
-                    className={cn(
-                      'flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors',
-                      mode === m.v ? 'border-brand-400 bg-brand-50/60' : 'border-line bg-white hover:border-brand-200',
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        'grid h-4 w-4 place-items-center rounded-full border',
-                        mode === m.v ? 'border-brand-500 bg-brand-500 text-white' : 'border-line',
-                      )}
-                    >
-                      {mode === m.v && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
-                    </span>
-                    <span>
-                      <span className="block text-sm font-medium text-ink-800">{m.t}</span>
-                      <span className="block text-[11px] text-ink-500">{m.d}</span>
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
-                {STATIC_DEMO ? (
-                  '纯前端演示版，离线可用。'
-                ) : (
-                  <>
-                    密钥只在服务端。
-                    <button
-                      type="button"
-                      className="ml-1 text-brand-600 underline-offset-2 hover:underline"
-                      onClick={() => navigate('#/settings')}
-                    >
-                      去配置
-                    </button>
-                  </>
-                )}
+            <div className="min-w-0">
+              <h2 className="text-base font-semibold text-ink-900">复盘一道错题</h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
+                老师讲评过的题，回家再看一遍：说出当时为什么这么选，再练一道同类题。
               </p>
             </div>
           </div>
 
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-            <p className="text-xs text-ink-500">
-              即将开始：<span className="font-medium text-ink-700">{selected.name}</span> ·{' '}
-              {selected.kcs.length} 个知识点 · {qCount} 道题 ·{' '}
-              {SCAFFOLD_OPTIONS.find((o) => o.value === scaffold)?.title}
-            </p>
+          <div className="mt-4 grid gap-2 sm:grid-cols-2">
             <Button
               variant="primary"
               size="lg"
+              data-role="home-review-photo"
+              className="w-full"
+              onClick={() => navigate('#/review/upload')}
+            >
+              <IconCamera className="h-4 w-4" />
+              拍照或上传错题
+            </Button>
+            <Button
+              variant="secondary"
+              size="lg"
+              data-role="home-review-paper"
+              className="w-full"
+              onClick={() => navigate('#/review/paper')}
+            >
+              <IconPaper className="h-4 w-4" />
+              从老师的试卷选题
+            </Button>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-ink-500">
+            <span>预置试卷 {PRESET_PAPER.questions.length} 题</span>
+            <span>可匹配练习 {coverage.linked} 题</span>
+            {openReview?.subject && (
+              <button
+                type="button"
+                className="text-brand-600 hover:underline"
+                data-role="home-resume-review"
+                onClick={() => navigate('#/review')}
+              >
+                继续上次的复盘
+              </button>
+            )}
+          </div>
+        </Card>
+
+        {/* 次入口：检查单元掌握情况 */}
+        <Card className="mt-3 p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-mist text-ink-600">
+              <IconTarget className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-base font-semibold text-ink-900">检查单元掌握情况</h2>
+              <p className="mt-1 text-[13px] leading-relaxed text-ink-500">
+                完整的六步训练：自评 → 验证 → AI 对话 → 独立反思 → 报告 → 无 AI 迁移测试。
+              </p>
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              variant="secondary"
+              size="md"
+              data-role="home-check-unit"
               onClick={() => {
                 saveSettings({ scaffold, aiMode: mode });
                 onStart(unitId, scaffold, mode);
               }}
             >
-              进入自我评价
+              进入单元训练
               <IconArrow className="h-4 w-4" />
             </Button>
+            {latest && (
+              <Button variant="ghost" size="md" onClick={() => onResume(latest.id)}>
+                继续上次：{latest.unitName}
+              </Button>
+            )}
+            <button
+              type="button"
+              className="text-[11px] text-ink-500 hover:text-brand-700"
+              onClick={() => setShowUnitPanel((v) => !v)}
+            >
+              {showUnitPanel ? '收起设置' : '选单元 / 引导强度'}
+            </button>
           </div>
+
+          {showUnitPanel && (
+            <div className="mt-4 border-t border-line pt-4">
+              <div className="label mb-2">学习单元</div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {units.map((u) => {
+                  const count = getUnitQuestions(u.id).length;
+                  const active = u.id === unitId;
+                  return (
+                    <button
+                      key={u.id}
+                      type="button"
+                      data-role={`unit-${u.id}`}
+                      aria-pressed={active}
+                      onClick={() => setUnitId(u.id)}
+                      className={cn(
+                        'rounded-xl border px-3 py-2.5 text-left transition-colors',
+                        active ? 'border-brand-400 bg-brand-50/70' : 'border-line bg-white hover:border-brand-200',
+                      )}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-sm font-medium text-ink-800">{u.name}</span>
+                        {active && <IconCheck className="h-3.5 w-3.5 text-brand-600" strokeWidth={3} />}
+                      </div>
+                      <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-ink-500">
+                        <span>{u.kcs.length} 个知识点</span>
+                        <span>{count} 道题</span>
+                        {u.fullDemo && <span className="text-brand-600">完整演示</span>}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                <div>
+                  <div className="label mb-2">引导强度</div>
+                  <div className="grid grid-cols-3 gap-2">
+                    {SCAFFOLD_OPTIONS.map((opt) => (
+                      <button
+                        key={opt.value}
+                        type="button"
+                        aria-pressed={scaffold === opt.value}
+                        onClick={() => setScaffold(opt.value)}
+                        className={cn(
+                          'rounded-xl border px-2 py-2 text-left transition-colors',
+                          scaffold === opt.value ? 'border-brand-400 bg-brand-50/60' : 'border-line bg-white hover:border-brand-200',
+                        )}
+                      >
+                        <div className="text-[12px] font-medium text-ink-800">{opt.title}</div>
+                        <div className="mt-0.5 text-[10px] text-ink-500">{opt.desc}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div>
+                  <div className="label mb-2">运行模式</div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {MODE_OPTIONS.filter((m) => !STATIC_DEMO || m.v === 'demo').map((m) => (
+                      <button
+                        key={m.v}
+                        type="button"
+                        aria-pressed={mode === m.v}
+                        onClick={() => setMode(m.v)}
+                        className={cn(
+                          'rounded-xl border px-2 py-2 text-left transition-colors',
+                          mode === m.v ? 'border-brand-400 bg-brand-50/60' : 'border-line bg-white hover:border-brand-200',
+                        )}
+                      >
+                        <div className="text-[12px] font-medium text-ink-800">{m.t}</div>
+                        <div className="mt-0.5 text-[10px] text-ink-500">{m.d}</div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <p className="mt-3 text-[11px] text-ink-500">
+                即将开始：{selected.name} · {selected.kcs.length} 个知识点 · {qCount} 道题
+                {STATIC_DEMO ? ' · 纯前端演示版' : ''}
+              </p>
+            </div>
+          )}
         </Card>
+
+        {/* 教师入口 */}
+        <button
+          type="button"
+          data-role="home-teacher"
+          onClick={() => navigate('#/review/teacher')}
+          className="mt-3 flex w-full items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3 text-left transition-colors hover:border-brand-300"
+        >
+          <span className="flex items-center gap-3">
+            <span className="grid h-8 w-8 place-items-center rounded-lg bg-mist text-ink-600">
+              <IconSettings className="h-4 w-4" />
+            </span>
+            <span>
+              <span className="block text-sm font-medium text-ink-800">教师入口</span>
+              <span className="block text-[11px] text-ink-500">准备试卷、查看这道题的班级摘要</span>
+            </span>
+          </span>
+          <IconArrow className="h-4 w-4 text-ink-400" />
+        </button>
       </section>
 
-      {/* ---------------- 页脚说明 ---------------- */}
-      <section className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-line pt-6 text-xs text-ink-500">
+      {/* ---------------- 说明 ---------------- */}
+      <section className="mt-8 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-line pt-5 text-[11px] text-ink-500">
         <span>不收集身份信息</span>
         <span className="text-line">·</span>
         <span>数据只存本机浏览器</span>
         <span className="text-line">·</span>
         <span>随时可导出或清除</span>
       </section>
-    </div>
-  );
-}
-
-function CompareBar({
-  label,
-  value,
-  tone,
-  note,
-}: {
-  label: string;
-  value: number;
-  tone: 'brand' | 'rose';
-  note: string;
-}) {
-  return (
-    <div>
-      <div className="mb-1.5 flex items-baseline justify-between">
-        <span className="text-xs text-ink-600">{label}</span>
-        <span className={cn('text-sm font-semibold', tone === 'brand' ? 'text-brand-700' : 'text-rose-600')}>
-          {value}
-          <span className="ml-0.5 text-[10px] font-normal text-ink-500">分</span>
-        </span>
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-brand-50">
-        <div
-          className={cn('h-full rounded-full', tone === 'brand' ? 'bg-brand-500' : 'bg-rose-400')}
-          style={{ width: `${value}%` }}
-        />
-      </div>
-      <p className="mt-1 text-[11px] text-ink-500">{note}</p>
     </div>
   );
 }

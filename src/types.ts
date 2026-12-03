@@ -223,6 +223,8 @@ export interface LiveProviderStatus {
   streaming: boolean;
   /** 服务端是否允许在页面上修改模型配置（公网部署时通常为 false） */
   canConfigure?: boolean;
+  /** 服务端视觉识别能力（错题拍照）；静态部署时为 undefined */
+  vision?: { configured: boolean; model: string; message: string };
 }
 
 export interface AppSettings {
@@ -282,7 +284,37 @@ export type ReviewBranch = 'reason-error' | 'condition-missed' | 'clear' | 'uncl
 /** 学生自己确认的困难位置，不做自动推断 */
 export type ReviewDiagnosis = 'concept' | 'condition' | 'reasoning' | 'undecided';
 
-export type ReviewStage = 'recall' | 'recap' | 'dialogue' | 'summary' | 'variant' | 'done';
+/** 练习匹配用的卡点（比 diagnosis 更具体：区分“漏读条件”和“浓度判断”两种） */
+export type ReviewCause = 'condition' | 'concentration' | 'concept' | 'reasoning';
+
+export type ReviewStage = 'capture' | 'recall' | 'recap' | 'dialogue' | 'summary' | 'variant' | 'done';
+
+/** 复盘对象：可能来自拍照上传、预置试卷或题库 */
+export interface ReviewSubject {
+  /** bank = 题库原题；paper = 预置试卷；photo = 拍照/上传 */
+  source: 'bank' | 'paper' | 'photo';
+  /** 题库题号 / 卷面题号 */
+  sourceId?: string;
+  paperNo?: number;
+  stem: string;
+  options: { key: string; text: string }[];
+  /** 题干里的关键条件 */
+  conditions: string[];
+  /** 原图（data URL），仅上传来源有；保留以便学生随时对照 */
+  imageDataUrl?: string;
+  /** 识别结果中需要学生核对的部分 */
+  ocr?: {
+    model: string;
+    elapsedMs: number;
+    uncertain: string[];
+    notes: string;
+    /** 学生是否手动改过识别结果 */
+    corrected: boolean;
+    correctedFields: string[];
+  };
+  /** 该题在题库中是否有匹配练习 */
+  hasPractice: boolean;
+}
 
 /** 一、我当时怎么选 */
 export interface ReviewRecall {
@@ -340,6 +372,8 @@ export interface ReviewRecord {
   updatedAt: string;
   caseId: string;
   stage: ReviewStage;
+  /** 本轮复盘的题目（拍照 / 试卷 / 题库） */
+  subject?: ReviewSubject;
   recall?: ReviewRecall;
   recap?: ReviewRecap;
   dialogue?: ReviewDialogue;
@@ -347,6 +381,15 @@ export interface ReviewRecord {
   variant?: ReviewVariantResult;
   /** 学生确认后的小结（原话、卡点、练习建议） */
   summary?: { stuckStep: string; practice: string; confirmedAt: string };
+  /** 这次实际派发的练习与作答 */
+  practice?: {
+    id: string;
+    tag: string;
+    answer: string;
+    correct: boolean;
+    basis: string;
+    submittedAt: string;
+  };
 }
 
 /** 模拟班级的一条匿名记录：只存原始文字与选项，结论由同一个规则实时算出 */

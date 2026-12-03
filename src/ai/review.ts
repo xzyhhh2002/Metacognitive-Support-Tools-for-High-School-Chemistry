@@ -1,4 +1,4 @@
-import type { ReviewBranch, ReviewDiagnosis, ReviewRecall } from '../types';
+import type { ReviewBranch, ReviewCause, ReviewDiagnosis, ReviewRecall } from '../types';
 
 /**
  * 讲评后复盘的演示分支引擎。
@@ -105,3 +105,46 @@ export function explainsConcentration(text: string): boolean {
 export function directionCorrect(choice: string, expected: string): boolean {
   return choice === expected;
 }
+
+/** 变式/练习依据里是否说清了“条件差异”（恒容 vs 恒压） */
+export function explainsCondition(text: string): boolean {
+  const t = text.trim();
+  if (!t) return false;
+  const mentionsCondition = /恒容|恒压|体积不变|体积增大|体积变大|容积/.test(t);
+  const mentionsChange = /不变|增大|减小|变大|变小|同倍|不变/.test(t);
+  return mentionsCondition && mentionsChange;
+}
+
+/**
+ * 由“学生自判的卡点”+“原话证据”决定练习方向。
+ *
+ * 学生自判优先（尊重他自己说的困难），但当他只说了笼统的“概念理解”时，
+ * 用原话进一步区分两种典型情形：
+ *   - 原话含“漏读/没注意恒容” → condition（练条件识别与比较）
+ *   - 原话只在说“压强变大”     → concentration（练浓度变化判断）
+ * 这样两个选了同一个错误选项的学生会拿到不同的练习。
+ */
+export function resolveCause(
+  diagnosis: ReviewDiagnosis | undefined,
+  branch: ReviewBranch | null,
+  basis: string,
+): ReviewCause {
+  if (diagnosis === 'condition') return 'condition';
+  if (diagnosis === 'reasoning') return 'reasoning';
+  if (diagnosis === 'concept') {
+    if (branch === 'condition-missed' || missedCondition(basis)) return 'condition';
+    if (branch === 'reason-error') return 'concentration';
+    return 'concept';
+  }
+  // undecided 或未作答：完全依据原话
+  if (branch === 'condition-missed' || missedCondition(basis)) return 'condition';
+  if (branch === 'reason-error') return 'concentration';
+  return 'concept';
+}
+
+export const CAUSE_LABEL: Record<ReviewCause, string> = {
+  condition: '条件识别',
+  concentration: '浓度判断',
+  concept: '概念理解',
+  reasoning: '推理步骤',
+};

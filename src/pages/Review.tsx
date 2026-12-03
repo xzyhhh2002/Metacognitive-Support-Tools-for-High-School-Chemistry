@@ -1,44 +1,57 @@
 import { useMemo, useState } from 'react';
-import type { ReviewDiagnosis, ReviewRecord, ReviewBranch } from '../types';
+import type { ReviewCause, ReviewDiagnosis, ReviewRecord, ReviewSubject } from '../types';
 import {
   BRANCH_LABEL,
+  CAUSE_LABEL,
   DIAGNOSIS_LABEL,
-  PRACTICE,
   classifyBranch,
-  explainsConcentration,
   directionCorrect,
+  explainsCondition,
+  explainsConcentration,
   probeAt,
+  resolveCause,
 } from '../ai/review';
 import { getQuestion, getUnit } from '../data';
-import { REVIEW_CASE_ID, REVIEW_KEY_KCS, REVIEW_SCENARIO, REVIEW_SOURCE_ID, REVIEW_STEPS, REVIEW_VARIANT } from '../data/review';
-import { createReview, loadReviews, upsertReview } from '../lib/reviewStore';
+import { REVIEW_CASE_ID, REVIEW_KEY_KCS, REVIEW_SOURCE_ID, REVIEW_STEPS } from '../data/review';
+import { pickPractice } from '../data/practice';
+import type { PracticeItem } from '../data/practice';
+import { openOrCreate, upsertReview } from '../lib/reviewStore';
 import { nowIso } from '../lib/id';
 import { Badge, Button, Callout, Card, Field, SectionHeading, TextArea, cn } from '../components/ui';
-import { IconArrow, IconBulb, IconChat, IconCheck, IconTarget } from '../components/icons';
+import { IconArrow, IconBulb, IconCamera, IconChat, IconCheck, IconLock, IconTarget } from '../components/icons';
 
-const STAGE_LABEL = ['还原想法', '核对考点', '追问', '小结', '变式'];
+const STAGE_LABEL = ['还原想法', '核对考点', '追问', '确认错因', '同类练习'];
 
-const STAGE_ORDER: ReviewRecord['stage'][] = ['recall', 'recap', 'dialogue', 'summary', 'variant', 'done'];
+const STAGE_ORDER: ReviewRecord['stage'][] = ['capture', 'recall', 'recap', 'dialogue', 'summary', 'variant', 'done'];
 
 const STEP_OPTIONS = [...REVIEW_STEPS, { id: 'unknown', label: '记不清是哪一步' }];
 
 function stageIndex(stage: ReviewRecord['stage']): number {
   const i = STAGE_ORDER.indexOf(stage);
-  return i < 0 ? 0 : Math.min(i, 4);
+  if (i <= 1) return Math.max(0, i);
+  return Math.min(i - 1, 4);
+}
+
+/** 默认复盘对象：题库里的氩气题（重点验收案例） */
+function defaultSubject(): ReviewSubject {
+  const q = getQuestion(REVIEW_SOURCE_ID);
+  return {
+    source: 'bank',
+    sourceId: REVIEW_SOURCE_ID,
+    stem: q?.stem ?? '恒温恒容充入氩气的平衡题',
+    options: q?.options ?? [],
+    conditions: ['恒温', '恒容密闭容器', '充入少量氩气'],
+    hasPractice: true,
+  };
 }
 
 export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
-  const question = useMemo(() => getQuestion(REVIEW_SOURCE_ID), []);
   const unit = useMemo(() => getUnit('equilibrium'), []);
   const kcs = unit?.kcs ?? [];
 
-  const [record, setRecord] = useState<ReviewRecord>(() => {
-    // 有未完成的复盘就接着做，避免刷新丢失；已完成的则开启新的一次
-    const open = loadReviews().find((r) => r.stage !== 'done');
-    return open ?? createReview(REVIEW_CASE_ID);
-  });
+  const [record, setRecord] = useState<ReviewRecord>(() => openOrCreate(REVIEW_CASE_ID, defaultSubject()));
+  const subject = record.subject ?? defaultSubject();
 
-  // 一、还原想法
   const [choice, setChoice] = useState<string | null>(record.recall?.choice ?? null);
   const [choiceUnknown, setChoiceUnknown] = useState(record.recall?.choiceUnknown ?? false);
   const [basis, setBasis] = useState(record.recall?.basis ?? '');
@@ -47,16 +60,13 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
   const [hardestUnknown, setHardestUnknown] = useState(record.recall?.hardestUnknown ?? false);
   const [hardestNote, setHardestNote] = useState(record.recall?.hardestNote ?? '');
 
-  // 二、核对知识点
   const [pickedKcs, setPickedKcs] = useState<string[]>(record.recap?.kcs ?? []);
   const [pickedSteps, setPickedSteps] = useState<string[]>(record.recap?.steps ?? []);
-
-  // 三、对话
   const [input, setInput] = useState('');
 
-  // 变式
-  const [variantChoice, setVariantChoice] = useState(record.variant?.choice ?? '');
-  const [variantBasis, setVariantBasis] = useState(record.variant?.basis ?? '');
+  const [practiceChoice, setPracticeChoice] = useState(record.practice?.answer ?? '');
+  const [practiceBasis, setPracticeBasis] = useState(record.practice?.basis ?? '');
+  const [showImage, setShowImage] = useState(false);
 
   const persist = (next: ReviewRecord) => {
     setRecord(next);
@@ -65,16 +75,19 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
 
   const recall = record.recall;
   const dialogue = record.dialogue;
-  const variant = record.variant;
-  const branch: ReviewBranch | null = dialogue?.branch ?? (recall ? classifyBranch(recall) : null);
+  const practiceResult = record.practice;
+  const branch = dialogue?.branch ?? (recall ? classifyBranch(recall) : null);
+  const cause: ReviewCause | null = record.diagnosis
+    ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
+    : null;
+  const practice: PracticeItem | null = cause ? pickPractice(cause, subject.conditions.length ? ['eq-shift', 'eq-rate-vs-shift'] : []) : null;
 
-  /* ------------------------- 第一步 ------------------------- */
-  const canSaveRecall = (choice !== null || choiceUnknown) && (basis.trim().length > 0 || basisUnknown) &&
-    (hardest !== '' || hardestUnknown);
+  /* ------------------------- 一、还原想法 ------------------------- */
+  const canSaveRecall =
+    (choice !== null || choiceUnknown) && (basis.trim().length > 0 || basisUnknown) && (hardest !== '' || hardestUnknown);
 
   const saveRecall = () => {
-    const ts = nowIso();
-    const next: ReviewRecord = {
+    persist({
       ...record,
       stage: 'recap',
       recall: {
@@ -85,20 +98,18 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
         hardestStep: hardestUnknown ? 'unknown' : hardest,
         hardestNote: hardestNote.trim(),
         hardestUnknown,
-        savedAt: ts,
+        savedAt: nowIso(),
       },
-    };
-    persist(next);
+    });
   };
 
-  /* ------------------------- 第二步 ------------------------- */
+  /* ------------------------- 二、核对考点 ------------------------- */
   const saveRecap = () => {
     const next: ReviewRecord = {
       ...record,
       stage: 'dialogue',
       recap: { kcs: pickedKcs, steps: pickedSteps, savedAt: nowIso() },
     };
-    // 进入对话时立即生成第一条预设追问
     if (!record.dialogue && record.recall) {
       const b = classifyBranch(record.recall);
       const first = probeAt(b, 0);
@@ -111,557 +122,685 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
     persist(next);
   };
 
-  /* ------------------------- 对话推进 ------------------------- */
-  const send = (text: string) => {
-    if (!dialogue || dialogue.finishedAt || !text.trim()) return;
+  /* ------------------------- 三、追问 ------------------------- */
+  const send = (raw: string) => {
+    if (!dialogue || dialogue.finishedAt || !raw.trim()) return;
     const answers = dialogue.answers + 1;
     const next = probeAt(dialogue.branch, answers);
-    const turns = [
-      ...dialogue.turns,
-      { role: 'student' as const, text: text.trim(), at: nowIso() },
-      {
-        role: 'ai' as const,
-        text: next.text,
-        at: nowIso(),
-        branch: dialogue.branch,
-        kind: next.closing ? ('closing' as const) : ('probe' as const),
-      },
-    ];
     persist({
       ...record,
-      dialogue: { ...dialogue, turns, answers, finishedAt: next.closing ? nowIso() : undefined },
+      dialogue: {
+        ...dialogue,
+        turns: [
+          ...dialogue.turns,
+          { role: 'student', text: raw.trim(), at: nowIso() },
+          {
+            role: 'ai',
+            text: next.text,
+            at: nowIso(),
+            branch: dialogue.branch,
+            kind: next.closing ? 'closing' : 'probe',
+          },
+        ],
+        answers,
+        finishedAt: next.closing ? nowIso() : undefined,
+      },
     });
     setInput('');
   };
 
-  /* ------------------------- 诊断 + 小结 ------------------------- */
+  /* ------------------------- 四、确认错因 ------------------------- */
   const confirmDiagnosis = (d: ReviewDiagnosis) => {
     if (!recall) return;
     const stuck = recall.hardestUnknown
       ? '记不清是哪一步'
       : REVIEW_STEPS.find((s) => s.id === recall.hardestStep)?.label ?? '未填写';
+    const c = resolveCause(d, branch, recall.basis);
+    const picked = pickPractice(c, ['eq-shift', 'eq-rate-vs-shift']);
     persist({
       ...record,
       stage: 'summary',
       diagnosis: d,
-      summary: { stuckStep: stuck, practice: PRACTICE[d], confirmedAt: nowIso() },
+      summary: {
+        stuckStep: stuck,
+        practice: picked ? picked.tag : '暂无可匹配的练习',
+        confirmedAt: nowIso(),
+      },
     });
   };
 
-  /* ------------------------- 变式 ------------------------- */
-  const submitVariant = () => {
-    if (!variantChoice || !variantBasis.trim()) return;
-    const result = {
-      choice: variantChoice,
-      basis: variantBasis.trim(),
-      directionCorrect: directionCorrect(variantChoice, REVIEW_VARIANT.answer),
-      explainsConcentration: explainsConcentration(variantBasis),
-      submittedAt: nowIso(),
-    };
-    persist({ ...record, stage: 'done', variant: result });
+  /* ------------------------- 五、同类练习 ------------------------- */
+  const submitPractice = () => {
+    if (!practice || !practiceChoice || !practiceBasis.trim()) return;
+    const ok = directionCorrect(practiceChoice, practice.answer);
+    const basisOk =
+      practice.basisCheck === 'concentration'
+        ? explainsConcentration(practiceBasis)
+        : explainsCondition(practiceBasis);
+    persist({
+      ...record,
+      stage: 'done',
+      practice: {
+        id: practice.id,
+        tag: practice.tag,
+        answer: practiceChoice,
+        correct: ok,
+        basis: practiceBasis.trim(),
+        submittedAt: nowIso(),
+      },
+      variant: {
+        choice: practiceChoice,
+        basis: practiceBasis.trim(),
+        directionCorrect: ok,
+        explainsConcentration: basisOk,
+        submittedAt: nowIso(),
+      },
+    });
   };
 
   const restart = () => {
-    const fresh = createReview(REVIEW_CASE_ID);
-    setRecord(fresh);
-    setChoice(null);
-    setChoiceUnknown(false);
-    setBasis('');
-    setBasisUnknown(false);
-    setHardest('');
-    setHardestUnknown(false);
-    setHardestNote('');
-    setPickedKcs([]);
-    setPickedSteps([]);
-    setInput('');
-    setVariantChoice('');
-    setVariantBasis('');
+    navigate('#/review/start');
   };
 
-  const completedCount = loadReviews().filter((r) => !!r.variant).length;
+  const canShowFlow = record.stage !== 'capture';
 
   return (
     <div className="mx-auto w-full max-w-4xl px-4 pb-20 sm:px-6">
       <div className="pt-8">
         <SectionHeading
-          eyebrow="讲评后错题复盘 · 演示案例"
+          eyebrow="讲评后错题复盘"
           title="这道题，你当时是怎么想的"
-          desc={REVIEW_SCENARIO}
+          desc="不用重做，先把当时的选择和依据说清楚。"
           right={
             <div className="flex items-center gap-2">
               <Badge tone="info">演示模式 · 预设分支</Badge>
-              <Button variant="ghost" size="sm" onClick={() => navigate('#/')}>
-                返回首页
+              <Button variant="ghost" size="sm" onClick={() => navigate('#/review/start')}>
+                换一道题
               </Button>
             </div>
           }
         />
       </div>
 
-      {/* 进度 */}
-      <ol className="mb-6 flex flex-wrap items-center gap-2 text-xs">
-        {STAGE_LABEL.map((label, i) => {
-          const active = stageIndex(record.stage) === i;
-          const done = stageIndex(record.stage) > i;
-          return (
-            <li
-              key={label}
-              className={cn(
-                'inline-flex items-center gap-1.5 rounded-full border px-3 py-1',
-                active ? 'border-brand-400 bg-brand-50 text-brand-700' : done ? 'border-emerald-200 bg-emerald-50 text-emerald-700' : 'border-line bg-white text-ink-500',
-              )}
-            >
-              <span className="font-medium">{i + 1}</span>
-              {label}
-              {done && <IconCheck className="h-3 w-3" strokeWidth={3} />}
-            </li>
-          );
-        })}
-      </ol>
+      {!canShowFlow && (
+        <Card className="p-5">
+          <p className="text-sm text-ink-700">还没有选复盘对象。</p>
+          <Button variant="primary" className="mt-3" onClick={() => navigate('#/review/start')}>
+            去选一道错题
+          </Button>
+        </Card>
+      )}
 
-      {/* ------------------------------ 一、还原想法 ------------------------------ */}
-      {record.stage === 'recall' && question && (
-        <div className="space-y-4">
-          <Card className="p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="text-sm font-semibold text-ink-800">原题</h3>
-              <Badge tone="muted">{question.id}</Badge>
-            </div>
-            <p className="text-[15px] leading-relaxed text-ink-800" data-role="review-stem">
-              {question.stem}
-            </p>
-            <ul className="mt-3 space-y-1.5">
-              {question.options?.map((o) => (
-                <li key={o.key} className="text-sm text-ink-600">
-                  <span className="mr-2 font-medium text-ink-800">{o.key}</span>
-                  {o.text}
+      {canShowFlow && (
+        <>
+          <ol className="mb-5 flex flex-wrap items-center gap-2 text-xs">
+            {STAGE_LABEL.map((label, i) => {
+              const active = stageIndex(record.stage) === i;
+              const done = stageIndex(record.stage) > i;
+              return (
+                <li
+                  key={label}
+                  className={cn(
+                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1',
+                    active
+                      ? 'border-brand-400 bg-brand-50 text-brand-700'
+                      : done
+                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                        : 'border-line bg-white text-ink-500',
+                  )}
+                >
+                  <span className="font-medium">{i + 1}</span>
+                  {label}
+                  {done && <IconCheck className="h-3 w-3" strokeWidth={3} />}
                 </li>
-              ))}
-            </ul>
-            <p className="mt-3 text-[11px] text-ink-500">正确答案与解析先不显示——这一轮要还原的是你当时的想法。</p>
+              );
+            })}
+          </ol>
+
+          {/* 原题 */}
+          <Card className="mb-4 p-5">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-ink-800">原题</h3>
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="muted">
+                  {subject.source === 'photo'
+                    ? '拍照上传'
+                    : subject.source === 'paper'
+                      ? `试卷第 ${subject.paperNo} 题`
+                      : '题库原题'}
+                </Badge>
+                {subject.ocr && (
+                  <Badge tone={subject.ocr.corrected ? 'warn' : 'good'}>
+                    {subject.ocr.corrected ? `已手动修正：${subject.ocr.correctedFields.join('、')}` : '识别结果未修改'}
+                  </Badge>
+                )}
+                {subject.imageDataUrl && (
+                  <Button variant="ghost" size="sm" data-role="toggle-image" onClick={() => setShowImage((v) => !v)}>
+                    <IconCamera className="h-4 w-4" />
+                    {showImage ? '收起原图' : '看原图'}
+                  </Button>
+                )}
+              </div>
+            </div>
+            {showImage && subject.imageDataUrl && (
+              <img
+                src={subject.imageDataUrl}
+                alt="错题原图"
+                data-role="subject-image"
+                className="mb-3 max-h-64 w-full rounded-xl border border-line object-contain"
+              />
+            )}
+            <p className="text-[15px] leading-relaxed text-ink-800" data-role="review-stem">
+              {subject.stem}
+            </p>
+            {subject.options.length > 0 && (
+              <ul className="mt-3 space-y-1.5">
+                {subject.options.map((o) => (
+                  <li key={o.key} className="text-sm text-ink-600">
+                    <span className="mr-2 font-medium text-ink-800">{o.key}</span>
+                    {o.text}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {subject.conditions.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-1.5">
+                {subject.conditions.map((c) => (
+                  <span key={c} className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] text-ink-600">
+                    {c}
+                  </span>
+                ))}
+              </div>
+            )}
           </Card>
 
-          <Card className="p-5">
-            <Field label="① 我当时选的是" hint="如果确实记不住，可以选“记不清”，这也是有效信息。">
-              <div className="flex flex-wrap gap-2">
-                {question.options?.map((o) => (
+          {/* 一、还原想法 */}
+          {record.stage === 'recall' && (
+            <Card className="p-5">
+              <Field label="① 我当时选的是" hint="记不住就选“记不清”，这也是有效信息。">
+                <div className="flex flex-wrap gap-2">
+                  {subject.options.map((o) => (
+                    <button
+                      key={o.key}
+                      type="button"
+                      data-role={`recall-choice-${o.key}`}
+                      onClick={() => {
+                        setChoice(o.key);
+                        setChoiceUnknown(false);
+                      }}
+                      className={cn(
+                        'rounded-xl border px-4 py-2 text-sm transition-colors',
+                        !choiceUnknown && choice === o.key
+                          ? 'border-brand-400 bg-brand-50 text-brand-700'
+                          : 'border-line bg-white text-ink-700 hover:border-brand-200',
+                      )}
+                    >
+                      {o.key}
+                    </button>
+                  ))}
                   <button
-                    key={o.key}
                     type="button"
-                    data-role={`recall-choice-${o.key}`}
+                    data-role="recall-choice-unknown"
                     onClick={() => {
-                      setChoice(o.key);
-                      setChoiceUnknown(false);
+                      setChoice(null);
+                      setChoiceUnknown(true);
                     }}
                     className={cn(
                       'rounded-xl border px-4 py-2 text-sm transition-colors',
-                      !choiceUnknown && choice === o.key
-                        ? 'border-brand-400 bg-brand-50 text-brand-700'
-                        : 'border-line bg-white text-ink-700 hover:border-brand-200',
+                      choiceUnknown ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                     )}
                   >
-                    {o.key}
+                    记不清
                   </button>
-                ))}
-                <button
-                  type="button"
-                  data-role="recall-choice-unknown"
-                  onClick={() => {
-                    setChoice(null);
-                    setChoiceUnknown(true);
-                  }}
-                  className={cn(
-                    'rounded-xl border px-4 py-2 text-sm transition-colors',
-                    choiceUnknown ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
-                  )}
+                </div>
+              </Field>
+
+              <div className="mt-5">
+                <Field
+                  label="② 当时的依据是什么"
+                  hint="用你当时脑子里的话，不用改成标准答案。"
+                  right={
+                    <button
+                      type="button"
+                      data-role="recall-basis-unknown"
+                      className="text-[11px] text-brand-600 hover:underline"
+                      onClick={() => {
+                        setBasisUnknown((v) => !v);
+                        if (!basisUnknown) setBasis('');
+                      }}
+                    >
+                      {basisUnknown ? '改为自己写' : '记不清了'}
+                    </button>
+                  }
                 >
-                  记不清
-                </button>
+                  <TextArea
+                    data-role="recall-basis"
+                    rows={3}
+                    value={basis}
+                    disabled={basisUnknown}
+                    onChange={(e) => setBasis(e.target.value)}
+                    placeholder="例如：压强增大，所以平衡右移"
+                  />
+                </Field>
               </div>
-            </Field>
 
-            <div className="mt-5">
-              <Field
-                label="② 当时的依据是什么"
-                hint="尽量用你当时脑子里的话，不用改成标准答案。"
-                right={
-                  <button
-                    type="button"
-                    data-role="recall-basis-unknown"
-                    className="text-[11px] text-brand-600 hover:underline"
-                    onClick={() => {
-                      setBasisUnknown((v) => !v);
-                      if (!basisUnknown) setBasis('');
+              <div className="mt-5">
+                <Field label="③ 哪一步最没把握">
+                  <select
+                    data-role="recall-hardest"
+                    value={hardestUnknown ? 'unknown' : hardest}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setHardestUnknown(v === 'unknown');
+                      setHardest(v);
                     }}
+                    className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
                   >
-                    {basisUnknown ? '改为自己写' : '记不清了'}
-                  </button>
-                }
-              >
-                <TextArea
-                  data-role="recall-basis"
-                  rows={3}
-                  value={basis}
-                  disabled={basisUnknown}
-                  onChange={(e) => setBasis(e.target.value)}
-                  placeholder="例如：压强增大，所以平衡右移"
-                />
-              </Field>
-            </div>
+                    <option value="">请选择</option>
+                    {STEP_OPTIONS.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.label}
+                      </option>
+                    ))}
+                  </select>
+                  <TextArea
+                    data-role="recall-hardest-note"
+                    rows={2}
+                    value={hardestNote}
+                    onChange={(e) => setHardestNote(e.target.value)}
+                    placeholder="补一句：当时卡在哪儿（可不填）"
+                    className="mt-2"
+                  />
+                </Field>
+              </div>
 
-            <div className="mt-5">
-              <Field label="③ 哪一步最没把握">
-                <select
-                  data-role="recall-hardest"
-                  value={hardestUnknown ? 'unknown' : hardest}
-                  onChange={(e) => {
-                    const v = e.target.value;
-                    setHardestUnknown(v === 'unknown');
-                    setHardest(v);
-                  }}
-                  className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
-                >
-                  <option value="">请选择</option>
-                  {STEP_OPTIONS.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-                <TextArea
-                  data-role="recall-hardest-note"
-                  rows={2}
-                  value={hardestNote}
-                  onChange={(e) => setHardestNote(e.target.value)}
-                  placeholder="补一句：当时卡在哪儿（可不填）"
-                  className="mt-2"
-                />
-              </Field>
-            </div>
+              <div className="mt-5 flex justify-end">
+                <Button variant="primary" data-role="recall-next" disabled={!canSaveRecall} onClick={saveRecall}>
+                  保存这份回顾
+                  <IconArrow className="h-4 w-4" />
+                </Button>
+              </div>
+            </Card>
+          )}
 
-            <div className="mt-5 flex justify-end">
-              <Button variant="primary" data-role="recall-next" disabled={!canSaveRecall} onClick={saveRecall}>
-                保存这份回顾
-                <IconArrow className="h-4 w-4" />
-              </Button>
-            </div>
-          </Card>
-        </div>
-      )}
+          {/* 二、核对考点 */}
+          {record.stage === 'recap' && (
+            <Card className="p-5">
+              <h3 className="text-sm font-semibold text-ink-800">核对：这道题涉及哪些知识点和步骤</h3>
+              <p className="mt-1 text-xs text-ink-500">只做核对，不判对错。</p>
 
-      {/* ------------------------------ 二、核对考点 ------------------------------ */}
-      {record.stage === 'recap' && (
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-ink-800">核对：这道题涉及哪些知识点和步骤</h3>
-          <p className="mt-1 text-xs text-ink-500">
-            只做核对，不判对错。选错了也没关系——它会影响后面追问的角度。
-          </p>
+              <div className="mt-4">
+                <div className="label mb-2">知识点</div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {kcs.map((k) => {
+                    const on = pickedKcs.includes(k.id);
+                    return (
+                      <button
+                        key={k.id}
+                        type="button"
+                        data-role={`kc-${k.id}`}
+                        aria-pressed={on}
+                        onClick={() => setPickedKcs((prev) => (on ? prev.filter((x) => x !== k.id) : [...prev, k.id]))}
+                        className={cn(
+                          'rounded-xl border px-3 py-2.5 text-left text-sm transition-colors',
+                          on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
+                        )}
+                      >
+                        <span className="flex items-center gap-2">
+                          <span className={cn('grid h-4 w-4 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
+                            {on && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
+                          </span>
+                          {k.name}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                {pickedKcs.length > 0 && (
+                  <p className="mt-2 text-[11px] text-ink-500">
+                    本案例的主要考点是「
+                    {REVIEW_KEY_KCS.map((id) => kcs.find((k) => k.id === id)?.name).filter(Boolean).join('」「')}
+                    」。
+                  </p>
+                )}
+              </div>
 
-          <div className="mt-5">
-            <div className="label mb-2">知识点</div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {kcs.map((k) => {
-                const on = pickedKcs.includes(k.id);
-                return (
-                  <button
-                    key={k.id}
-                    type="button"
-                    data-role={`kc-${k.id}`}
-                    aria-pressed={on}
-                    onClick={() => setPickedKcs((prev) => (on ? prev.filter((x) => x !== k.id) : [...prev, k.id]))}
-                    className={cn(
-                      'rounded-xl border px-3 py-2.5 text-left text-sm transition-colors',
-                      on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
-                    )}
-                  >
-                    <span className="flex items-center gap-2">
-                      <span className={cn('grid h-4 w-4 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
-                        {on && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
-                      </span>
-                      {k.name}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-            {pickedKcs.length > 0 && (
-              <p className="mt-2 text-[11px] text-ink-500">
-                本案例的主要考点是「
-                {REVIEW_KEY_KCS.map((id) => kcs.find((k) => k.id === id)?.name).filter(Boolean).join('」「')}
-                」——你选中了几个不重要，重要的是你能否说清它们的关系。
-              </p>
-            )}
-          </div>
+              <div className="mt-5">
+                <div className="label mb-2">解题步骤</div>
+                <div className="space-y-2">
+                  {REVIEW_STEPS.map((s) => {
+                    const on = pickedSteps.includes(s.id);
+                    return (
+                      <button
+                        key={s.id}
+                        type="button"
+                        data-role={`step-${s.id}`}
+                        aria-pressed={on}
+                        onClick={() => setPickedSteps((prev) => (on ? prev.filter((x) => x !== s.id) : [...prev, s.id]))}
+                        className={cn(
+                          'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors',
+                          on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
+                        )}
+                      >
+                        <span className={cn('grid h-4 w-4 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
+                          {on && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
+                        </span>
+                        {s.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
 
-          <div className="mt-5">
-            <div className="label mb-2">解题步骤</div>
-            <div className="space-y-2">
-              {REVIEW_STEPS.map((s) => {
-                const on = pickedSteps.includes(s.id);
-                return (
-                  <button
-                    key={s.id}
-                    type="button"
-                    data-role={`step-${s.id}`}
-                    aria-pressed={on}
-                    onClick={() => setPickedSteps((prev) => (on ? prev.filter((x) => x !== s.id) : [...prev, s.id]))}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors',
-                      on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
-                    )}
-                  >
-                    <span className={cn('grid h-4 w-4 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
-                      {on && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
-                    </span>
-                    {s.label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+              <div className="mt-5 flex justify-end">
+                <Button variant="primary" data-role="recap-next" onClick={saveRecap}>
+                  进入追问
+                  <IconArrow className="h-4 w-4" />
+                </Button>
+              </div>
+            </Card>
+          )}
 
-          <div className="mt-5 flex justify-end">
-            <Button variant="primary" data-role="recap-next" onClick={saveRecap}>
-              进入追问
-              <IconArrow className="h-4 w-4" />
-            </Button>
-          </div>
-        </Card>
-      )}
+          {/* 三、追问 */}
+          {record.stage === 'dialogue' && dialogue && (
+            <Card className="p-5">
+              <Callout tone="info" title="预设分支" icon={<IconChat className="h-4 w-4" />} className="mb-4">
+                {BRANCH_LABEL[dialogue.branch]}
+                <span className="mt-1 block text-[11px] text-ink-500">
+                  演示模式按你写的原话匹配追问，不是实时模型；每条只问一个问题，不给答案。
+                </span>
+              </Callout>
 
-      {/* ------------------------------ 三、追问 ------------------------------ */}
-      {record.stage === 'dialogue' && dialogue && (
-        <div className="space-y-4">
-          <Callout tone="info" title="预设分支" icon={<IconChat className="h-4 w-4" />}>
-            {BRANCH_LABEL[dialogue.branch]}
-            <span className="mt-1 block text-[11px] text-ink-500">
-              这一轮追问由演示模式按你写的原话匹配生成，不是实时模型；每条只问一个问题，不提供答案。
-            </span>
-          </Callout>
+              <div className="space-y-3">
+                {dialogue.turns.map((t, i) => (
+                  <div key={`${t.at}-${i}`} className={cn('flex', t.role === 'student' ? 'justify-end' : 'justify-start')}>
+                    <div
+                      data-role={t.role === 'student' ? 'student-turn' : 'ai-turn'}
+                      className={cn(
+                        'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+                        t.role === 'student' ? 'bg-brand-500 text-white' : 'border border-line bg-white text-ink-800',
+                      )}
+                    >
+                      {t.text}
+                    </div>
+                  </div>
+                ))}
+              </div>
 
-          <Card className="p-5">
-            <div className="space-y-3">
-              {dialogue.turns.map((t, i) => (
-                <div key={`${t.at}-${i}`} className={cn('flex', t.role === 'student' ? 'justify-end' : 'justify-start')}>
-                  <div
-                    data-role={t.role === 'student' ? 'student-turn' : 'ai-turn'}
-                    className={cn(
-                      'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
-                      t.role === 'student' ? 'bg-brand-500 text-white' : 'border border-line bg-white text-ink-800',
-                    )}
-                  >
-                    {t.text}
+              {!dialogue.finishedAt ? (
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+                  <TextArea
+                    data-role="dialogue-input"
+                    rows={2}
+                    value={input}
+                    onChange={(e) => setInput(e.target.value)}
+                    placeholder="用你自己的话说，不用组织得很工整"
+                    className="flex-1"
+                  />
+                  <div className="flex gap-2 sm:flex-col">
+                    <Button variant="primary" data-role="dialogue-send" disabled={!input.trim()} onClick={() => send(input)}>
+                      发送
+                    </Button>
+                    <Button variant="ghost" data-role="dialogue-idk" onClick={() => send('我不知道')}>
+                      我不知道
+                    </Button>
                   </div>
                 </div>
-              ))}
-            </div>
+              ) : (
+                <div className="mt-5">
+                  <p className="mb-2 text-xs text-ink-500">追问结束。现在由你自己判断：这次的困难主要出在哪里？</p>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {(
+                      [
+                        { id: 'concept' as const, label: '概念理解' },
+                        { id: 'condition' as const, label: '条件识别' },
+                        { id: 'reasoning' as const, label: '推理步骤' },
+                      ]
+                    ).map((d) => (
+                      <Button key={d.id} variant="secondary" data-role={`diag-${d.id}`} onClick={() => confirmDiagnosis(d.id)}>
+                        {d.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    data-role="diag-undecided"
+                    className="mt-2 text-xs text-ink-500 hover:text-brand-600"
+                    onClick={() => confirmDiagnosis('undecided')}
+                  >
+                    说不上来，按我说的判断
+                  </button>
+                </div>
+              )}
+            </Card>
+          )}
 
-            {!dialogue.finishedAt ? (
-              <div className="mt-5 flex flex-col gap-2 sm:flex-row">
-                <TextArea
-                  data-role="dialogue-input"
-                  rows={2}
-                  value={input}
-                  onChange={(e) => setInput(e.target.value)}
-                  placeholder="用你自己的话说，不用组织得很工整"
-                  className="flex-1"
-                />
-                <div className="flex gap-2 sm:flex-col">
-                  <Button variant="primary" data-role="dialogue-send" disabled={!input.trim()} onClick={() => send(input)}>
-                    发送
-                  </Button>
-                  <Button variant="ghost" data-role="dialogue-idk" onClick={() => send('我不知道')}>
-                    我不知道
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="mt-5">
-                <p className="mb-2 text-xs text-ink-500">追问结束。现在由你自己判断：这次的困难主要出在哪里？</p>
-                <div className="grid gap-2 sm:grid-cols-3">
-                  {(
-                    [
-                      { id: 'concept' as const, label: '概念理解' },
-                      { id: 'condition' as const, label: '条件识别' },
-                      { id: 'reasoning' as const, label: '推理步骤' },
-                    ]
-                  ).map((d) => (
-                    <Button
-                      key={d.id}
-                      variant="secondary"
-                      data-role={`diag-${d.id}`}
-                      onClick={() => confirmDiagnosis(d.id)}
-                    >
-                      {d.label}
-                    </Button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  data-role="diag-undecided"
-                  className="mt-2 text-xs text-ink-500 hover:text-brand-600"
-                  onClick={() => confirmDiagnosis('undecided')}
+          {/* 四、小结 + 练习匹配 */}
+          {record.stage === 'summary' && recall && record.diagnosis && cause && (
+            <div className="space-y-4">
+              <Card className="p-5">
+                <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink-800">
+                  <IconTarget className="h-4 w-4 text-brand-600" />
+                  复盘小结
+                </h3>
+                <dl className="space-y-3 text-sm">
+                  <div>
+                    <dt className="text-[11px] text-ink-500">我的原话</dt>
+                    <dd className="mt-1 rounded-xl bg-mist px-3 py-2 text-ink-800" data-role="summary-basis">
+                      {recall.basisUnknown ? '（当时选了“记不清”）' : recall.basis}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-ink-500">我认为卡住的地方</dt>
+                    <dd className="mt-1 text-ink-800" data-role="summary-stuck">
+                      {DIAGNOSIS_LABEL[record.diagnosis]} · {record.summary?.stuckStep}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-ink-500">按你的原话，练习方向放在</dt>
+                    <dd className="mt-1 text-ink-800" data-role="summary-cause">
+                      {CAUSE_LABEL[cause]}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-ink-500">下一条练习</dt>
+                    <dd className="mt-1 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-brand-800" data-role="summary-practice">
+                      {practice ? `${practice.tag}：${practice.reason}` : '暂无可匹配的练习'}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="mt-3 text-[11px] text-ink-500">
+                  练习方向由你的判断与原话共同决定；不满意可以回上一步改。
+                </p>
+              </Card>
+
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button variant="ghost" onClick={() => persist({ ...record, stage: 'dialogue' })}>
+                  回到追问
+                </Button>
+                <Button
+                  variant="primary"
+                  data-role="summary-next"
+                  onClick={() => persist({ ...record, stage: 'variant' })}
+                  disabled={!practice}
                 >
-                  说不上来
-                </button>
+                  {practice ? '去做这道练习' : '继续（暂无匹配练习）'}
+                  <IconArrow className="h-4 w-4" />
+                </Button>
               </div>
-            )}
-          </Card>
-        </div>
-      )}
+            </div>
+          )}
 
-      {/* ------------------------------ 四、小结 ------------------------------ */}
-      {record.stage === 'summary' && recall && record.diagnosis && (
-        <div className="space-y-4">
-          <Card className="p-5">
-            <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink-800">
-              <IconTarget className="h-4 w-4 text-brand-600" />
-              复盘小结
-            </h3>
-            <dl className="space-y-3 text-sm">
-              <div>
-                <dt className="text-[11px] text-ink-500">我的原话</dt>
-                <dd className="mt-1 rounded-xl bg-mist px-3 py-2 text-ink-800" data-role="summary-basis">
-                  {recall.basisUnknown ? '（当时选了“记不清”）' : recall.basis}
-                </dd>
+          {/* 五、同类练习 */}
+          {record.stage === 'variant' && (
+            <Card className="p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-semibold text-ink-800">同类练习 · 不给提示</h3>
+                <div className="flex items-center gap-2">
+                  {practice && <Badge tone="info">{practice.tag}</Badge>}
+                  <Badge tone="warn">独立作答</Badge>
+                </div>
               </div>
-              <div>
-                <dt className="text-[11px] text-ink-500">我认为卡住的地方</dt>
-                <dd className="mt-1 text-ink-800" data-role="summary-stuck">
-                  {DIAGNOSIS_LABEL[record.diagnosis]} · {record.summary?.stuckStep}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-[11px] text-ink-500">下一条练习建议</dt>
-                <dd className="mt-1 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-brand-800" data-role="summary-practice">
-                  {record.summary?.practice}
-                </dd>
-              </div>
-            </dl>
-            <p className="mt-3 text-[11px] text-ink-500">
-              建议来自你自己的判断，不是系统给你贴的标签；随时可以回到上一步改。
-            </p>
-          </Card>
 
-          <div className="flex justify-between">
-            <Button variant="ghost" onClick={() => persist({ ...record, stage: 'dialogue' })}>
-              回到追问
-            </Button>
-            <Button variant="primary" data-role="summary-next" onClick={() => persist({ ...record, stage: 'variant' })}>
-              去做变式题
-              <IconArrow className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      )}
+              {!practice && (
+                <Callout tone="warn" title="这道题暂时没有匹配的练习" className="mb-4">
+                  你可以完成的环节：记录当时的想法、核对知识点与步骤、追问归因、写下改进策略。
+                  缺的是“自动推荐同类题”——因为题库里还没有这道题的已核对变式。
+                  <span className="mt-1 block text-[11px]">
+                    建议：先用预置试卷第 3 题或题库里的平衡移动题练，等老师补充这道题的变式后再回来。
+                  </span>
+                </Callout>
+              )}
 
-      {/* ------------------------------ 五、变式 ------------------------------ */}
-      {record.stage === 'variant' && (
-        <Card className="p-5">
-          <div className="mb-3 flex items-center justify-between">
-            <h3 className="text-sm font-semibold text-ink-800">变式题 · 不给提示</h3>
-            <Badge tone="warn">独立作答</Badge>
-          </div>
-          <p className="text-[15px] leading-relaxed text-ink-800" data-role="variant-stem">
-            {REVIEW_VARIANT.stem}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            {REVIEW_VARIANT.options.map((o) => (
-              <button
-                key={o.key}
-                type="button"
-                data-role={`variant-choice-${o.key}`}
-                aria-pressed={variantChoice === o.key}
-                onClick={() => setVariantChoice(o.key)}
-                className={cn(
-                  'rounded-xl border px-3 py-2 text-sm transition-colors',
-                  variantChoice === o.key ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
+              {practice && (
+                <>
+                  <p className="text-[15px] leading-relaxed text-ink-800" data-role="variant-stem">
+                    {practice.stem}
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {practice.options.map((o) => (
+                      <button
+                        key={o.key}
+                        type="button"
+                        data-role={`variant-choice-${o.key}`}
+                        aria-pressed={practiceChoice === o.key}
+                        onClick={() => setPracticeChoice(o.key)}
+                        className={cn(
+                          'rounded-xl border px-3 py-2 text-sm transition-colors',
+                          practiceChoice === o.key ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
+                        )}
+                      >
+                        <span className="mr-1.5 font-medium">{o.key}</span>
+                        {o.text}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="mt-5">
+                    <Field
+                      label="写出你的依据"
+                      hint={practice.basisCheck === 'condition' ? '说清恒容和恒压时，哪些量变了、哪些没变。' : '说清条件改变后，各组分浓度怎么变。'}
+                    >
+                      <TextArea
+                        data-role="variant-basis"
+                        rows={3}
+                        value={practiceBasis}
+                        onChange={(e) => setPracticeBasis(e.target.value)}
+                        placeholder="因为……所以……"
+                      />
+                    </Field>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[11px] text-ink-500">提交前不提供任何提示；本题已由教师预先核对。</span>
+                    <Button
+                      variant="primary"
+                      data-role="variant-submit"
+                      disabled={!practiceChoice || !practiceBasis.trim()}
+                      onClick={submitPractice}
+                    >
+                      提交并看结果
+                    </Button>
+                  </div>
+                </>
+              )}
+
+              {!practice && (
+                <Button variant="primary" data-role="variant-finish" onClick={() => persist({ ...record, stage: 'done' })}>
+                  继续，查看本次复盘
+                </Button>
+              )}
+            </Card>
+          )}
+
+          {/* 完成 */}
+          {record.stage === 'done' && recall && (
+            <div className="space-y-4">
+              <Card className="p-5">
+                <h3 className="mb-3 text-sm font-semibold text-ink-800">原题理由 vs 练习理由</h3>
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-line bg-white p-3">
+                    <div className="text-[11px] text-ink-500">原题你当时的理由</div>
+                    <p className="mt-1 text-sm text-ink-800" data-role="result-original">
+                      {recall.basisUnknown ? '（记不清）' : recall.basis}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-line bg-white p-3">
+                    <div className="text-[11px] text-ink-500">
+                      练习（{practice?.tag ?? '暂无匹配'}）你的理由
+                    </div>
+                    <p className="mt-1 text-sm text-ink-800" data-role="result-variant">
+                      {practiceResult?.basis || '（本次暂无匹配练习）'}
+                    </p>
+                  </div>
+                </div>
+
+                {practiceResult && practice && (
+                  <>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <span data-role="result-direction">
+                        <Badge tone={practiceResult.correct ? 'good' : 'bad'}>
+                          判断：{practiceResult.correct ? '正确' : '错误'}
+                        </Badge>
+                      </span>
+                      <span data-role="result-basis">
+                        <Badge
+                          tone={
+                            (practice.basisCheck === 'concentration'
+                              ? explainsConcentration(practiceResult.basis)
+                              : explainsCondition(practiceResult.basis))
+                              ? 'good'
+                              : 'warn'
+                          }
+                        >
+                          依据：
+                          {(practice.basisCheck === 'concentration'
+                            ? explainsConcentration(practiceResult.basis)
+                            : explainsCondition(practiceResult.basis))
+                            ? practice.basisCheck === 'concentration'
+                              ? '说清了浓度变化'
+                              : '说清了条件差异'
+                            : practice.basisCheck === 'concentration'
+                              ? '还没说到浓度'
+                              : '还没说清条件'}
+                        </Badge>
+                      </span>
+                    </div>
+
+                    <Callout tone="info" className="mt-4" title="对照" icon={<IconBulb className="h-4 w-4" />}>
+                      {practice.contrast}
+                    </Callout>
+                    <p className="mt-2 text-xs text-ink-500">{practice.explanation}</p>
+                  </>
                 )}
-              >
-                <span className="mr-1.5 font-medium">{o.key}</span>
-                {o.text}
-              </button>
-            ))}
-          </div>
 
-          <div className="mt-5">
-            <Field label="写出你的依据" hint="用你自己的话写清楚判断依据，不需要按格式。">
-              <TextArea
-                data-role="variant-basis"
-                rows={3}
-                value={variantBasis}
-                onChange={(e) => setVariantBasis(e.target.value)}
-                placeholder="因为……所以……"
-              />
-            </Field>
-          </div>
+                {!practice && (
+                  <Callout tone="warn" className="mt-4" title="本次没有匹配练习">
+                    这与题目是否超出题库覆盖有关。复盘的前四步（原话、考点、追问、错因）已完整保存。
+                  </Callout>
+                )}
+              </Card>
 
-          <div className="mt-4 flex items-center justify-between">
-            <span className="text-[11px] text-ink-500">提交前不提供任何提示；本题已由教师预先核对。</span>
-            <Button variant="primary" data-role="variant-submit" disabled={!variantChoice || !variantBasis.trim()} onClick={submitVariant}>
-              提交并看结果
-            </Button>
-          </div>
-        </Card>
-      )}
+              <Callout tone="info" title="关于证据" icon={<IconLock className="h-4 w-4" />}>
+                本次只记录这一道题的表现；单题证据不足以判断你是否掌握该知识点，系统不会据此给你贴标签。
+              </Callout>
 
-      {/* ------------------------------ 完成 ------------------------------ */}
-      {record.stage === 'done' && variant && recall && (
-        <div className="space-y-4">
-          <Card className="p-5">
-            <h3 className="mb-3 text-sm font-semibold text-ink-800">原题理由 vs 变式理由</h3>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="rounded-xl border border-line bg-white p-3">
-                <div className="text-[11px] text-ink-500">原题（恒容充氩气）你当时的理由</div>
-                <p className="mt-1 text-sm text-ink-800" data-role="result-original">
-                  {recall.basisUnknown ? '（记不清）' : recall.basis}
-                </p>
-              </div>
-              <div className="rounded-xl border border-line bg-white p-3">
-                <div className="text-[11px] text-ink-500">变式（压缩体积）你刚才的理由</div>
-                <p className="mt-1 text-sm text-ink-800" data-role="result-variant">
-                  {variant.basis}
-                </p>
+              <div className="flex flex-wrap justify-between gap-2">
+                <Button variant="ghost" onClick={restart} data-role="restart">
+                  复盘另一道题
+                </Button>
+                <div className="flex gap-2">
+                  <Button variant="secondary" data-role="open-teacher" onClick={() => navigate('#/review/teacher')}>
+                    查看教师摘要
+                  </Button>
+                  <Button variant="primary" data-role="back-home" onClick={() => navigate('#/')}>
+                    返回首页
+                  </Button>
+                </div>
               </div>
             </div>
-
-            <div className="mt-4 flex flex-wrap gap-2">
-              <span data-role="result-direction">
-                <Badge tone={variant.directionCorrect ? 'good' : 'bad'}>
-                  方向判断：{variant.directionCorrect ? '正确' : '错误'}
-                </Badge>
-              </span>
-              <span data-role="result-basis">
-                <Badge tone={variant.explainsConcentration ? 'good' : 'warn'}>
-                  依据说明浓度变化：{variant.explainsConcentration ? '说明清楚了' : '还没说到'}
-                </Badge>
-              </span>
-            </div>
-
-            <Callout tone="info" className="mt-4" title="对照" icon={<IconBulb className="h-4 w-4" />}>
-              {REVIEW_VARIANT.contrast}
-            </Callout>
-            <p className="mt-2 text-xs text-ink-500">{REVIEW_VARIANT.explanation}</p>
-          </Card>
-
-          <Callout tone="warn" title="关于证据">
-            本次只记录这一题的表现；该知识点累计证据 {completedCount} 条，不足 2 条时仍按现有规则显示「证据不足」，不据此判定掌握与否。
-          </Callout>
-
-          <div className="flex flex-wrap justify-between gap-2">
-            <Button variant="ghost" onClick={restart} data-role="restart">
-              再走一遍
-            </Button>
-            <div className="flex gap-2">
-              <Button variant="secondary" data-role="open-teacher" onClick={() => navigate('#/review/teacher')}>
-                查看教师摘要
-              </Button>
-              <Button variant="primary" data-role="back-home" onClick={() => navigate('#/')}>
-                返回首页
-              </Button>
-            </div>
-          </div>
-        </div>
+          )}
+        </>
       )}
     </div>
   );

@@ -1,13 +1,18 @@
-import type { ReviewRecord } from '../types';
+import type { ReviewRecord, ReviewSubject } from '../types';
 import { createSessionId, nowIso } from './id';
 
 /**
  * 复盘的存储：与六模块会话分开一个键，互不影响。
  * 仍然只存匿名编号，不含姓名与学号。
+ *
+ * 注意：图片以 data URL 存在本条记录里，只在本机浏览器；
+ * 数据量大时由 UI 层提示导出/清理。
  */
 const REVIEWS_KEY = 'chem-meta.reviews.v1';
+const DRAFT_KEY = 'chem-meta.review.draft.v1';
 
 export const REVIEW_STORAGE_KEY = REVIEWS_KEY;
+export const REVIEW_DRAFT_KEY = DRAFT_KEY;
 
 function canUseStorage(): boolean {
   try {
@@ -45,18 +50,38 @@ export function upsertReview(record: ReviewRecord): ReviewRecord[] {
   return list;
 }
 
-export function createReview(caseId: string): ReviewRecord {
+export function getReview(id: string): ReviewRecord | undefined {
+  return loadReviews().find((r) => r.id === id);
+}
+
+export function createReview(caseId: string, subject?: ReviewSubject): ReviewRecord {
   const ts = nowIso();
   return {
     id: createSessionId('RV'),
     createdAt: ts,
     updatedAt: ts,
     caseId,
-    stage: 'recall',
+    stage: subject ? 'recall' : 'capture',
+    subject,
   };
+}
+
+/** 学生端进入复盘时用：优先续做未完成的一条 */
+export function openOrCreate(caseId: string, fallbackSubject: ReviewSubject): ReviewRecord {
+  const open = loadReviews().find((r) => r.stage !== 'done');
+  if (open) return open;
+  return createReview(caseId, fallbackSubject);
+}
+
+/** 拍照/试卷页确认题目后，创建一条新记录并交给 `#/review` 继续 */
+export function startReviewWithSubject(caseId: string, subject: ReviewSubject): ReviewRecord {
+  const record = createReview(caseId, subject);
+  upsertReview(record);
+  return record;
 }
 
 export function clearReviews(): void {
   if (!canUseStorage()) return;
   localStorage.removeItem(REVIEWS_KEY);
+  localStorage.removeItem(DRAFT_KEY);
 }

@@ -133,3 +133,17 @@ export const IconAlert = (p: P) => (
     <path d="M12 10v4M12 17.5v.5" />
   </svg>
 );
+
+export const IconCamera = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 8h3l1.5-2h7L17 8h3a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1Z" />
+    <circle cx="12" cy="13.5" r="3.2" />
+  </svg>
+);
+
+export const IconPaper = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M6 3h8l4 4v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" />
+    <path d="M14 3v4h4M9 12h6M9 16h6" />
+  </svg>
+);

@@ -27,12 +27,18 @@ import { TransferPage } from './pages/Transfer';
 import { ReviewPage } from './pages/Review';
 import { ReviewTeacherPage } from './pages/ReviewTeacher';
 import { SettingsPage } from './pages/Settings';
+import { ReviewStartPage } from './pages/ReviewStart';
+import { ReviewUploadPage } from './pages/ReviewUpload';
+import { ReviewPaperPage } from './pages/ReviewPaper';
 
 type Route =
   | { name: 'home' }
   | { name: 'learn'; step: StepId }
   | { name: 'transfer' }
   | { name: 'review' }
+  | { name: 'review-start' }
+  | { name: 'review-upload' }
+  | { name: 'review-paper' }
   | { name: 'review-teacher' }
   | { name: 'settings' };
 
@@ -47,7 +53,11 @@ function parseHash(hash: string): Route {
   }
   if (parts[0] === 'transfer') return { name: 'transfer' };
   if (parts[0] === 'review') {
-    return parts[1] === 'teacher' ? { name: 'review-teacher' } : { name: 'review' };
+    if (parts[1] === 'teacher') return { name: 'review-teacher' };
+    if (parts[1] === 'start') return { name: 'review-start' };
+    if (parts[1] === 'upload') return { name: 'review-upload' };
+    if (parts[1] === 'paper') return { name: 'review-paper' };
+    return { name: 'review' };
   }
   if (parts[0] === 'settings') return { name: 'settings' };
   return { name: 'home' };
@@ -217,6 +227,12 @@ export default function App() {
     );
   } else if (route.name === 'review') {
     body = <ReviewPage navigate={navigate} />;
+  } else if (route.name === 'review-start') {
+    body = <ReviewStartPage navigate={navigate} />;
+  } else if (route.name === 'review-upload') {
+    body = <ReviewUploadPage navigate={navigate} />;
+  } else if (route.name === 'review-paper') {
+    body = <ReviewPaperPage navigate={navigate} />;
   } else if (route.name === 'review-teacher') {
     body = <ReviewTeacherPage navigate={navigate} />;
   } else if (route.name === 'settings') {
@@ -322,6 +338,30 @@ export default function App() {
               )}
             >
               首页
+            </button>
+            <button
+              type="button"
+              data-role="nav-review"
+              onClick={() => navigate('#/review/start')}
+              className={cn(
+                'rounded-lg px-2.5 py-1.5 transition-colors',
+                route.name.startsWith('review') && route.name !== 'review-teacher'
+                  ? 'bg-brand-50 text-brand-700'
+                  : 'text-ink-500 hover:text-ink-800',
+              )}
+            >
+              复盘错题
+            </button>
+            <button
+              type="button"
+              data-role="nav-teacher"
+              onClick={() => navigate('#/review/teacher')}
+              className={cn(
+                'rounded-lg px-2.5 py-1.5 transition-colors',
+                route.name === 'review-teacher' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
+              )}
+            >
+              教师入口
             </button>
             <button
               type="button"

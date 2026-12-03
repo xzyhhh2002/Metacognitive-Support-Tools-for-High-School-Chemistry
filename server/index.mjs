@@ -54,6 +54,21 @@ const ENV_KEY = process.env.OPENAI_API_KEY || process.env.LLM_API_KEY || '';
 const ENV_BASE = process.env.OPENAI_BASE_URL || process.env.LLM_BASE_URL || '';
 const ENV_MODEL = process.env.OPENAI_MODEL || process.env.LLM_MODEL || '';
 
+/** 识别用的视觉模型：与对话模型分开配置，缺省时不启用识别 */
+const VISION_KEY = process.env.VISION_API_KEY || '';
+const VISION_BASE = (process.env.VISION_BASE_URL || '').replace(/\/+$/, '');
+const VISION_MODEL = process.env.VISION_MODEL || '';
+
+function visionConfig() {
+  if (VISION_KEY && VISION_BASE) {
+    return { baseUrl: VISION_BASE, model: VISION_MODEL || 'glm-4v-flash', apiKey: VISION_KEY, source: 'server-env' };
+  }
+  if (provider && provider.visionCapable) {
+    return { baseUrl: provider.baseUrl, model: provider.model, apiKey: provider.apiKey, source: provider.source };
+  }
+  return null;
+}
+
 if (ENV_KEY && ENV_BASE) {
   provider = {
     baseUrl: ENV_BASE.replace(/\/+$/, ''),
@@ -67,8 +82,15 @@ if (ENV_KEY && ENV_BASE) {
 
 function publicProviderStatus() {
   const canConfigure = ALLOW_RUNTIME_PROVIDER;
+  const vision = visionConfig();
+  const visionStatus = {
+    configured: !!vision,
+    // 静态部署时前端据此显示“识别不可用，可手动补录”
+    model: vision ? vision.model : '',
+    message: vision ? '' : '未配置视觉模型，识别不可用；学生可直接手动录入题目。',
+  };
   if (!provider) {
-    return { configured: false, source: 'none', streaming: false, canConfigure };
+    return { configured: false, source: 'none', streaming: false, canConfigure, vision: visionStatus };
   }
   return {
     configured: true,
@@ -77,6 +99,7 @@ function publicProviderStatus() {
     model: provider.model,
     streaming: true,
     canConfigure,
+    vision: visionStatus,
   };
 }
 
@@ -132,7 +155,7 @@ async function probeProvider(cfg) {
 
 const app = express();
 app.disable('x-powered-by');
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '12mb' }));
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, mode: 'chem-meta-reflect', now: new Date().toISOString() });
@@ -188,6 +211,146 @@ app.delete('/api/provider', (_req, res) => {
   }
   if (provider && provider.source === 'runtime') provider = null;
   res.json(publicProviderStatus());
+});
+
+/* --------------------------- 错题识别（视觉模型代理） --------------------------- */
+
+const OCR_PROMPT = `你是一个帮助学生录入错题的照片识别工具。请只输出一个 JSON 对象，不要输出任何解释文字或 Markdown 代码块。
+
+图片是一道高中化学题（可能来自试卷或练习册）。请识别并输出：
+{
+  "stem": "题干原文，把化学式写成普通文本，例如 N2、H2、NH3、NO2，不要用上下标字符",
+  "options": [{"key": "A", "text": "选项原文"}],
+  "conditions": ["题干里出现的条件短语，例如 恒温", "恒容密闭容器", "充入少量氩气"],
+  "equations": ["题中出现的化学方程式，箭头用 <=> 表示，例如 N2 + 3H2 <=> 2NH3"],
+  "kcHints": ["这道题可能涉及的知识点关键词，例如 平衡移动", "浓度对平衡的影响"],
+  "uncertain": ["你不确定的字段名，例如 options", "equations"],
+  "notes": "给学生的简短提示：哪些地方需要他核对，例如 上下标、平衡箭头、图表"
+}
+
+要求：
+1. 看不清的内容留空，并把对应字段名写进 uncertain，不要猜测；
+2. 图表、坐标轴、表格无法用文字精确表达时，在 notes 中明确说明“图无法识别，请对照原图”；
+3. 如果图片里没有题目，stem 留空、uncertain 写 ["stem"]。`;
+
+function extractJson(text) {
+  if (!text) return null;
+  const cleaned = String(text)
+    .replace(/^\s*```(?:json)?/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+  try {
+    return JSON.parse(cleaned);
+  } catch {
+    const start = cleaned.indexOf('{');
+    const end = cleaned.lastIndexOf('}');
+    if (start === -1 || end === -1 || end <= start) return null;
+    try {
+      return JSON.parse(cleaned.slice(start, end + 1));
+    } catch {
+      return null;
+    }
+  }
+}
+
+app.post('/api/ocr', async (req, res) => {
+  const image = req.body?.image;
+  if (typeof image !== 'string' || !/^data:image\/(png|jpe?g|webp|gif);base64,/i.test(image)) {
+    return res.status(400).json({ code: 'invalid_image', message: '请提供 data:image/... 格式的图片数据。' });
+  }
+  if (image.length > 12 * 1024 * 1024) {
+    return res.status(413).json({ code: 'image_too_large', message: '图片过大，请压缩到 8 MB 以内再上传。' });
+  }
+
+  const vision = visionConfig();
+  if (!vision) {
+    return res.status(501).json({
+      code: 'ocr_not_configured',
+      message: '服务端未配置视觉模型，识别暂不可用。你仍然可以看着原图手动录入题目，继续复盘。',
+    });
+  }
+
+  const started = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 90000);
+  try {
+    const upstream = await fetch(`${vision.baseUrl}/chat/completions`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        authorization: `Bearer ${vision.apiKey}`,
+      },
+      body: JSON.stringify({
+        model: vision.model,
+        temperature: 0.1,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              { type: 'image_url', image_url: { url: image } },
+              { type: 'text', text: OCR_PROMPT },
+            ],
+          },
+        ],
+      }),
+      signal: controller.signal,
+    });
+    const raw = await upstream.text();
+    if (!upstream.ok) {
+      console.warn('[ocr] 上游失败：', upstream.status, raw.slice(0, 200));
+      return res.status(502).json({
+        code: 'ocr_upstream_failed',
+        message: `识别服务返回 HTTP ${upstream.status}。你可以手动录入题目，继续复盘。`,
+      });
+    }
+    let parsed = null;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      parsed = null;
+    }
+    const content = parsed?.choices?.[0]?.message?.content;
+    const text = Array.isArray(content)
+      ? content.map((p) => (typeof p === 'string' ? p : p?.text ?? '')).join('\n')
+      : content;
+    const fields = extractJson(text);
+    if (!fields) {
+      return res.status(502).json({
+        code: 'ocr_unparsable',
+        message: '识别结果无法解析。你可以手动录入题目，继续复盘。',
+      });
+    }
+    console.log(`[ocr] 识别完成 ${Date.now() - started}ms  模型=${vision.model}`);
+    res.json({
+      ok: true,
+      model: vision.model,
+      elapsedMs: Date.now() - started,
+      fields: {
+        stem: typeof fields.stem === 'string' ? fields.stem : '',
+        options: Array.isArray(fields.options)
+          ? fields.options
+              .filter((o) => o && typeof o.text === 'string')
+              .map((o, i) => ({ key: String(o.key || 'ABCD'[i] || 'A'), text: o.text }))
+          : [],
+        conditions: Array.isArray(fields.conditions) ? fields.conditions.filter((c) => typeof c === 'string') : [],
+        equations: Array.isArray(fields.equations) ? fields.equations.filter((c) => typeof c === 'string') : [],
+        kcHints: Array.isArray(fields.kcHints) ? fields.kcHints.filter((c) => typeof c === 'string') : [],
+        uncertain: Array.isArray(fields.uncertain) ? fields.uncertain.filter((c) => typeof c === 'string') : [],
+        notes: typeof fields.notes === 'string' ? fields.notes : '',
+      },
+    });
+  } catch (err) {
+    const timedOut = err.name === 'AbortError';
+    console.warn('[ocr] 请求失败：', timedOut ? 'timeout' : err.message);
+    return res.status(502).json({
+      code: timedOut ? 'ocr_timeout' : 'ocr_failed',
+      message: timedOut
+        ? '识别超时（90 秒）。你可以手动录入题目，继续复盘。'
+        : `识别失败：${err.message}。你可以手动录入题目，继续复盘。`,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
 });
 
 /* --------------------------- 流式对话 --------------------------- */
