@@ -113,14 +113,18 @@ async function main() {
   const tree = [];
   for (const file of args.files) {
     const buf = fs.readFileSync(file);
-    const isText = !/\.(png|jpg|jpeg|gif|webp|ico|woff2?|pdf|zip)$/i.test(file);
+    // 不要靠扩展名猜：按扩展名判断会把 .traineddata / .wasm 当成文本，
+    // UTF-8 编码会破坏二进制（曾导致线上语言包损坏、OCR 初始化失败）。
+    // 这里用“UTF-8 往返是否一致”来判断。
+    const roundTrip = Buffer.from(buf.toString('utf8'), 'utf8');
+    const isText = roundTrip.length === buf.length && roundTrip.equals(buf);
     const content = isText ? buf.toString('utf8') : buf.toString('base64');
     const blob = await api(token, 'POST', `/repos/${args.repo}/git/blobs`, {
       content,
       encoding: isText ? 'utf-8' : 'base64',
     });
     tree.push({ path: file.split(path.sep).join('/'), mode: '100644', type: 'blob', sha: blob.sha });
-    console.log(`  + ${file}  (${(buf.length / 1024).toFixed(1)} KB)`);
+    console.log(`  + ${file}  (${(buf.length / 1024).toFixed(1)} KB, ${isText ? 'text' : 'binary'})`);
   }
 
   if (args.dryRun) {
