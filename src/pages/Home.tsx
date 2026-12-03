@@ -135,6 +135,30 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
         </div>
       </section>
 
+      {/* ---------------- 讲评后复盘入口 ---------------- */}
+      <section className="pb-10">
+        <Card className="flex flex-wrap items-center justify-between gap-4 border-brand-200 bg-brand-50/50 p-4 sm:p-5">
+          <div className="flex items-start gap-3">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-white text-brand-600">
+              <IconChat className="h-4 w-4" />
+            </span>
+            <div>
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-semibold text-ink-900">讲评后错题复盘</h3>
+                <Badge tone="info">演示案例</Badge>
+              </div>
+              <p className="mt-0.5 text-xs text-ink-500">
+                老师讲过的一道题 + 一道无提示变式：看你记住的是答案，还是条件。
+              </p>
+            </div>
+          </div>
+          <Button variant="secondary" size="sm" onClick={() => navigate('#/review')}>
+            进入复盘
+            <IconArrow className="h-4 w-4" />
+          </Button>
+        </Card>
+      </section>
+
       {/* ---------------- 理念 ---------------- */}
       <section className="grid gap-4 sm:grid-cols-3">
         {PRINCIPLES.map((p) => (

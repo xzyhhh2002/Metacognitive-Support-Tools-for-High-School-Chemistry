@@ -24,12 +24,16 @@ import { SocraticPage } from './pages/Socratic';
 import { ReflectionPage } from './pages/Reflection';
 import { ReportPage } from './pages/Report';
 import { TransferPage } from './pages/Transfer';
+import { ReviewPage } from './pages/Review';
+import { ReviewTeacherPage } from './pages/ReviewTeacher';
 import { SettingsPage } from './pages/Settings';
 
 type Route =
   | { name: 'home' }
   | { name: 'learn'; step: StepId }
   | { name: 'transfer' }
+  | { name: 'review' }
+  | { name: 'review-teacher' }
   | { name: 'settings' };
 
 function parseHash(hash: string): Route {
@@ -42,6 +46,9 @@ function parseHash(hash: string): Route {
     }
   }
   if (parts[0] === 'transfer') return { name: 'transfer' };
+  if (parts[0] === 'review') {
+    return parts[1] === 'teacher' ? { name: 'review-teacher' } : { name: 'review' };
+  }
   if (parts[0] === 'settings') return { name: 'settings' };
   return { name: 'home' };
 }
@@ -208,6 +215,10 @@ export default function App() {
         navigate={navigate}
       />
     );
+  } else if (route.name === 'review') {
+    body = <ReviewPage navigate={navigate} />;
+  } else if (route.name === 'review-teacher') {
+    body = <ReviewTeacherPage navigate={navigate} />;
   } else if (route.name === 'settings') {
     body = (
       <SettingsPage

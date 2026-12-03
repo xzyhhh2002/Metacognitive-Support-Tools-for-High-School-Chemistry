@@ -271,3 +271,89 @@ export interface CalibrationSummary {
   overconfidentWrong: number;
   selfConfidence: number;
 }
+
+/* ------------------------------------------------------------------ */
+/* 讲评后错题复盘（独立于六模块主流程的演示案例）                        */
+/* ------------------------------------------------------------------ */
+
+/** 学生自述的处境，决定演示模式走哪条预设分支 */
+export type ReviewBranch = 'reason-error' | 'condition-missed' | 'clear' | 'unclear';
+
+/** 学生自己确认的困难位置，不做自动推断 */
+export type ReviewDiagnosis = 'concept' | 'condition' | 'reasoning' | 'undecided';
+
+export type ReviewStage = 'recall' | 'recap' | 'dialogue' | 'summary' | 'variant' | 'done';
+
+/** 一、我当时怎么选 */
+export interface ReviewRecall {
+  /** 选择题选项字母；null 表示选了「记不清」 */
+  choice: string | null;
+  choiceUnknown: boolean;
+  /** 学生原话，任何环节都不改写 */
+  basis: string;
+  basisUnknown: boolean;
+  /** 最没把握的一步（步骤 id） */
+  hardestStep: string;
+  hardestNote: string;
+  hardestUnknown: boolean;
+  savedAt: string;
+}
+
+/** 一（续）核对知识点与解题步骤 */
+export interface ReviewRecap {
+  kcs: string[];
+  steps: string[];
+  savedAt: string;
+}
+
+export interface ReviewTurn {
+  role: 'ai' | 'student' | 'system';
+  text: string;
+  at: string;
+  /** 演示模式下命中的预设分支，便于研究分析 */
+  branch?: string;
+  kind?: 'opening' | 'probe' | 'closing';
+}
+
+export interface ReviewDialogue {
+  branch: ReviewBranch;
+  turns: ReviewTurn[];
+  /** 已经回答的学生轮数，用于推进预设追问 */
+  answers: number;
+  finishedAt?: string;
+}
+
+/** 三、无提示变式 */
+export interface ReviewVariantResult {
+  choice: string;
+  basis: string;
+  /** 平衡移动方向是否判断正确 */
+  directionCorrect: boolean;
+  /** 是否说明了条件如何影响反应物浓度（而不是只重复“压强变大”） */
+  explainsConcentration: boolean;
+  submittedAt: string;
+}
+
+export interface ReviewRecord {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+  caseId: string;
+  stage: ReviewStage;
+  recall?: ReviewRecall;
+  recap?: ReviewRecap;
+  dialogue?: ReviewDialogue;
+  diagnosis?: ReviewDiagnosis;
+  variant?: ReviewVariantResult;
+  /** 学生确认后的小结（原话、卡点、练习建议） */
+  summary?: { stuckStep: string; practice: string; confirmedAt: string };
+}
+
+/** 模拟班级的一条匿名记录：只存原始文字与选项，结论由同一个规则实时算出 */
+export interface CohortRecord {
+  id: string;
+  recallBasis: string;
+  variantChoice: string;
+  variantBasis: string;
+  quote?: string;
+}
