@@ -150,6 +150,10 @@ async function runFlow({ basis, hardest = 's3', kc = 'eq-shift', stepId = 's2', 
 
 await send('Page.enable');
 await send('Runtime.enable');
+await send('Network.enable');
+// 线上复验时，缓存的旧 index.html 会让新代码“看起来没生效”
+await send('Network.setCacheDisabled', { cacheDisabled: true });
+await send('Network.clearBrowserCache');
 await send('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: DOWNLOAD_DIR }).catch(() => {});
 
 await send('Page.navigate', { url: BASE });
