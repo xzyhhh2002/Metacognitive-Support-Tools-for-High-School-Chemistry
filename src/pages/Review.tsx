@@ -13,6 +13,7 @@ import {
 } from '../ai/review';
 import { getQuestion, getUnit } from '../data';
 import { REVIEW_CASE_ID, REVIEW_KEY_KCS, REVIEW_SOURCE_ID, REVIEW_STEPS } from '../data/review';
+import { stepLabel, stepsFor } from '../ai/subject';
 import { pickPractice, topicHasPractice } from '../data/practice';
 import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
@@ -26,7 +27,7 @@ const STAGE_LABEL = ['还原想法', '核对考点', '追问', '确认错因', '
 
 const STAGE_ORDER: ReviewRecord['stage'][] = ['capture', 'recall', 'recap', 'dialogue', 'summary', 'variant', 'done'];
 
-const STEP_OPTIONS = [...REVIEW_STEPS, { id: 'unknown', label: '记不清是哪一步' }];
+const CUSTOM_STEP = 'custom';
 
 function stageIndex(stage: ReviewRecord['stage']): number {
   const i = STAGE_ORDER.indexOf(stage);
@@ -72,6 +73,8 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
   const [choice, setChoice] = useState<string | null>(record.recall?.choice ?? null);
   const [choiceUnknown, setChoiceUnknown] = useState(record.recall?.choiceUnknown ?? false);
+  /** 无选项题：学生当时写的原答案或算式 */
+  const [answerText, setAnswerText] = useState(record.recall?.answerText ?? '');
   const [basis, setBasis] = useState(record.recall?.basis ?? '');
   const [basisUnknown, setBasisUnknown] = useState(record.recall?.basisUnknown ?? false);
   const [hardest, setHardest] = useState(record.recall?.hardestStep ?? '');
@@ -104,8 +107,13 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const practice: PracticeItem | null = cause ? pickPractice(profile.topic, cause) : null;
 
   /* ------------------------- 一、还原想法 ------------------------- */
+  const hasOptions = subject.options.length > 0;
+  // 有选项：选一个字母或「记不清」；无选项：写原答案/算式，或「记不清」
+  const answerFilled = hasOptions
+    ? choice !== null || choiceUnknown
+    : answerText.trim().length > 0 || choiceUnknown;
   const canSaveRecall =
-    (choice !== null || choiceUnknown) && (basis.trim().length > 0 || basisUnknown) && (hardest !== '' || hardestUnknown);
+    answerFilled && (basis.trim().length > 0 || basisUnknown) && (hardest !== '' || hardestUnknown);
 
   const saveRecall = () => {
     persist({
@@ -114,6 +122,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
       recall: {
         choice: choiceUnknown ? null : choice,
         choiceUnknown,
+        answerText: hasOptions ? undefined : answerText.trim(),
         basis: basisUnknown ? '' : basis.trim(),
         basisUnknown,
         hardestStep: hardestUnknown ? 'unknown' : hardest,
@@ -173,9 +182,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   /* ------------------------- 四、确认错因 ------------------------- */
   const confirmDiagnosis = (d: ReviewDiagnosis) => {
     if (!recall) return;
-    const stuck = recall.hardestUnknown
-      ? '记不清是哪一步'
-      : REVIEW_STEPS.find((s) => s.id === recall.hardestStep)?.label ?? '未填写';
+    const stuck = stepLabel(profile.topic, recall.hardestStep, recall.hardestNote);
     const c = resolveCause(d, branch, recall.basis);
     const picked = pickPractice(profile.topic, c);
     persist({
@@ -338,7 +345,14 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           {/* 一、还原想法 */}
           {record.stage === 'recall' && (
             <Card className="p-5">
-              <Field label="① 我当时选的是" hint="记不住就选“记不清”，这也是有效信息。">
+              <Field
+                label={hasOptions ? '① 我当时选的是' : '① 我当时写的是'}
+                hint={
+                  hasOptions
+                    ? '记不住就选“记不清”，这也是有效信息。'
+                    : '把当时的答案或算式照原样写下来（不用改对），记不住就选“记不清”。'
+                }
+              >
                 <div className="flex flex-wrap gap-2">
                   {subject.options.map((o) => (
                     <button
@@ -374,6 +388,22 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     记不清
                   </button>
                 </div>
+
+                {!hasOptions && (
+                  <div className="mt-3">
+                    <input
+                      data-role="recall-answer"
+                      value={answerText}
+                      disabled={choiceUnknown}
+                      onChange={(e) => setAnswerText(e.target.value)}
+                      placeholder="例如：0.1 mol/L，或 c₁V₁ = c₂V₂ 代入后的算式"
+                      className="h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink-800 placeholder:text-ink-500/60 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-mist"
+                    />
+                    <p className="mt-1.5 text-[11px] text-ink-500">
+                      本题没有选项，直接写你当时得到的答案或列式即可；后面会原样保留。
+                    </p>
+                  </div>
+                )}
               </Field>
 
               <div className="mt-5">
@@ -406,7 +436,10 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
               </div>
 
               <div className="mt-5">
-                <Field label="③ 哪一步最没把握">
+                <Field
+                  label="③ 哪一步最没把握"
+                  hint="选项按这道题的题型生成；都不合适就选「自己填写」。"
+                >
                   <select
                     data-role="recall-hardest"
                     value={hardestUnknown ? 'unknown' : hardest}
@@ -418,18 +451,24 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
                   >
                     <option value="">请选择</option>
-                    {STEP_OPTIONS.map((s) => (
+                    {stepsFor(profile.topic).map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.label}
                       </option>
                     ))}
+                    <option value={CUSTOM_STEP}>其他（自己填写这一步）</option>
+                    <option value="unknown">记不清是哪一步</option>
                   </select>
                   <TextArea
                     data-role="recall-hardest-note"
                     rows={2}
                     value={hardestNote}
                     onChange={(e) => setHardestNote(e.target.value)}
-                    placeholder="补一句：当时卡在哪儿（可不填）"
+                    placeholder={
+                      hardest === CUSTOM_STEP
+                        ? '写下卡住的那一步（这里的内容会出现在小结里）'
+                        : '补一句：当时卡在哪儿（可不填）'
+                    }
                     className="mt-2"
                   />
                 </Field>
@@ -487,9 +526,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
               </div>
 
               <div className="mt-5">
-                <div className="label mb-2">解题步骤</div>
+                <div className="label mb-2">解题步骤（按本题题型生成）</div>
                 <div className="space-y-2">
-                  {REVIEW_STEPS.map((s) => {
+                  {stepsFor(profile.topic).map((s) => {
                     const on = pickedSteps.includes(s.id);
                     return (
                       <button
@@ -605,6 +644,16 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   复盘小结
                 </h3>
                 <dl className="space-y-3 text-sm">
+                  <div>
+                    <dt className="text-[11px] text-ink-500">{hasOptions ? '我当时选的是' : '我当时写的答案是'}</dt>
+                    <dd className="mt-1 text-ink-800" data-role="summary-answer">
+                      {recall.choiceUnknown
+                        ? '（当时选了“记不清”）'
+                        : hasOptions
+                          ? `选项 ${recall.choice ?? '—'}`
+                          : recall.answerText?.trim() || '（未填写）'}
+                    </dd>
+                  </div>
                   <div>
                     <dt className="text-[11px] text-ink-500">我的原话</dt>
                     <dd className="mt-1 rounded-xl bg-mist px-3 py-2 text-ink-800" data-role="summary-basis">
@@ -769,7 +818,14 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 <h3 className="mb-3 text-sm font-semibold text-ink-800">原题理由 vs 练习理由</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div className="rounded-xl border border-line bg-white p-3">
-                    <div className="text-[11px] text-ink-500">原题你当时的理由</div>
+                    <div className="text-[11px] text-ink-500">
+                      原题你当时的{hasOptions ? '选项与理由' : '答案与理由'}
+                    </div>
+                    {!hasOptions && (
+                      <p className="mt-1 text-sm text-ink-800" data-role="result-original-answer">
+                        答案：{recall.choiceUnknown ? '（记不清）' : recall.answerText?.trim() || '（未填写）'}
+                      </p>
+                    )}
                     <p className="mt-1 text-sm text-ink-800" data-role="result-original">
                       {recall.basisUnknown ? '（记不清）' : recall.basis}
                     </p>

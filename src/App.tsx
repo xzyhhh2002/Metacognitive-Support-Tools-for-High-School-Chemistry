@@ -333,23 +333,24 @@ export default function App() {
             </span>
           </button>
 
-          <nav className="ml-4 flex items-center gap-1 text-[12.5px]">
+          <nav className="ml-2 flex items-center gap-0.5 text-[12.5px] sm:ml-4 sm:gap-1">
             <button
               type="button"
               onClick={() => navigate('#/')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 transition-colors',
+                'rounded-lg px-2 py-1.5 transition-colors sm:px-2.5',
                 route.name === 'home' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
               )}
             >
               首页
             </button>
+            {/* 手机上首页已提供「复盘」入口，这里只保留教师入口，避免顶栏挤成一排 */}
             <button
               type="button"
               data-role="nav-review"
               onClick={() => navigate('#/review/start')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 transition-colors',
+                'hidden rounded-lg px-2.5 py-1.5 transition-colors sm:inline-block',
                 route.name.startsWith('review') && route.name !== 'review-teacher'
                   ? 'bg-brand-50 text-brand-700'
                   : 'text-ink-500 hover:text-ink-800',
@@ -362,7 +363,7 @@ export default function App() {
               data-role="nav-teacher"
               onClick={() => navigate('#/review/teacher')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 transition-colors',
+                'rounded-lg px-2 py-1.5 transition-colors sm:px-2.5',
                 route.name === 'review-teacher' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
               )}
             >
@@ -370,9 +371,10 @@ export default function App() {
             </button>
             <button
               type="button"
+              data-role="nav-settings"
               onClick={() => navigate('#/settings')}
               className={cn(
-                'rounded-lg px-2.5 py-1.5 transition-colors',
+                'hidden rounded-lg px-2.5 py-1.5 transition-colors sm:inline-block',
                 route.name === 'settings' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
               )}
             >

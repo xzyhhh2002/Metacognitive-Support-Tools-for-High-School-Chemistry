@@ -114,12 +114,17 @@ async function runFlow({ basis, hardest = 's3', kc = 'eq-shift', stepId = 's2', 
   if (hasOptions && choice) await click(`recall-choice-${choice}`);
   else await click('recall-choice-unknown');
   await setValue('recall-basis', basis);
-  await setValue('recall-hardest', hardest);
+  // 「哪一步最没把握」的选项按题型生成，这里取第一个真实步骤，避免写死 id
+  const stepIds = await ev(
+    `[...document.querySelectorAll('[data-role="recall-hardest"] option')].map(o=>o.value).filter(v=>v && v!=='custom' && v!=='unknown')`,
+  );
+  const pickedStep = hardest && stepIds.includes(hardest) ? hardest : stepIds[0];
+  await setValue('recall-hardest', pickedStep);
   await click('recall-next');
 
   await waitFor(has('recap-next'), '核对页');
   await click(`kc-${kc}`);
-  await click(`step-${stepId}`);
+  await click(`step-${pickedStep}`);
   await click('recap-next');
 
   await waitFor(has('ai-turn'), '追问开始');

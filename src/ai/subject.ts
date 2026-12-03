@@ -146,3 +146,72 @@ export function subjectPair(profile: SubjectProfile): string {
   if (a && b) return `${a} 和 ${b}`;
   return a ?? '反应物';
 }
+
+/* ------------------------------------------------------------------ */
+/* 「哪一步最没把握」：按题型给选项，未知题型给通用步骤                  */
+/* ------------------------------------------------------------------ */
+
+export interface StepOption {
+  id: string;
+  label: string;
+}
+
+/** 通用步骤：题型识别不出来时用它，不假装懂题意 */
+export const GENERIC_STEPS: StepOption[] = [
+  { id: 'g1', label: '读懂题目：圈出条件与所求' },
+  { id: 'g2', label: '找到对应的公式或规律' },
+  { id: 'g3', label: '代入计算或推理' },
+  { id: 'g4', label: '检查单位、数量级与答案是否合理' },
+];
+
+const STEPS_BY_TOPIC: Record<ReviewTopic, StepOption[]> = {
+  'inert-v': [
+    { id: 's1', label: '读懂条件：恒温、恒容（体积不变）' },
+    { id: 's2', label: '判断充入惰性气体后各组分浓度是否变化' },
+    { id: 's3', label: '由浓度变化判断平衡移动方向' },
+    { id: 's4', label: '排除“总压变大就一定移动”的直觉' },
+  ],
+  'inert-p': [
+    { id: 'p1', label: '读懂条件：恒压（压强不变）' },
+    { id: 'p2', label: '判断充入惰性气体后容器体积怎么变' },
+    { id: 'p3', label: '由体积变化判断各组分浓度' },
+    { id: 'p4', label: '由浓度变化判断平衡移动方向' },
+  ],
+  volume: [
+    { id: 'v1', label: '读懂条件：体积如何改变' },
+    { id: 'v2', label: '判断各组分浓度随之怎么变' },
+    { id: 'v3', label: '比较浓度商 Q 与平衡常数 K' },
+    { id: 'v4', label: '得出平衡移动方向' },
+  ],
+  temperature: [
+    { id: 't1', label: '读懂条件：升温还是降温，ΔH 是正还是负' },
+    { id: 't2', label: '判断平衡常数 K 随温度怎么变' },
+    { id: 't3', label: '判断平衡向哪一侧移动' },
+    { id: 't4', label: '区分“速率变快”和“平衡移动”' },
+  ],
+  qk: [
+    { id: 'q1', label: '写出平衡常数表达式' },
+    { id: 'q2', label: '按给定浓度计算浓度商 Q' },
+    { id: 'q3', label: '比较 Q 与 K 的大小' },
+    { id: 'q4', label: '判断平衡移动方向' },
+  ],
+  dilution: [
+    { id: 'd1', label: '确定用哪条关系式（如 c₁V₁ = c₂V₂）' },
+    { id: 'd2', label: '统一体积单位（mL 与 L）' },
+    { id: 'd3', label: '代入数值计算' },
+    { id: 'd4', label: '检查结果的数量级与有效数字' },
+  ],
+  unknown: GENERIC_STEPS,
+};
+
+export function stepsFor(topic: ReviewTopic): StepOption[] {
+  return STEPS_BY_TOPIC[topic] ?? GENERIC_STEPS;
+}
+
+/** 把存下来的步骤 id 还原成可读文字（支持“自己填写”与“记不清”） */
+export function stepLabel(topic: ReviewTopic, stepId: string, note: string): string {
+  if (stepId === 'unknown') return '记不清是哪一步';
+  if (stepId === 'custom') return note.trim() ? `自己填写：${note.trim()}` : '自己填写（未填内容）';
+  const found = stepsFor(topic).find((s) => s.id === stepId);
+  return found?.label ?? (note.trim() || '未填写');
+}

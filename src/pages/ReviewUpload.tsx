@@ -171,7 +171,9 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
             <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3">
               <div className="flex items-center gap-3">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-                <span className="text-sm text-brand-800">正在本机识别…首次需加载约 18 MB 模型，请稍等</span>
+                <span className="text-sm text-brand-800">
+                  正在本机识别…首次需联网下载约 18 MB 识别模型（约 8 秒，之后走浏览器缓存，约 2 秒）
+                </span>
               </div>
               <button
                 type="button"

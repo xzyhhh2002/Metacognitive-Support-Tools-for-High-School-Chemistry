@@ -234,13 +234,13 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
                           {linked ? (
                             <>
                               <IconCheck className="h-3 w-3 text-emerald-500" strokeWidth={3} />
-                              可匹配练习
+                              已校对 · 可配套练习
                             </>
                           ) : (
-                            <span className="text-amber-600">暂无匹配练习</span>
+                            <span className="text-amber-600">已校对 · 暂无配套练习</span>
                           )}
                         </span>
-                        <span>{q.focus}</span>
+                        {/* 不展示 focus：它包含“不移动/浓度不变”这类结论，提交原话前不应出现 */}
                         <span>{q.conditions.slice(0, 2).join(' · ')}</span>
                       </div>
                     </div>

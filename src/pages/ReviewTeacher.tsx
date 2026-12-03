@@ -586,7 +586,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         )}
       </Card>
 
-      {/* 发布状态 */}
+      {/* 试卷交接状态 */}
       <Card className="mt-4 border-dashed p-5">
         <div className="flex items-start gap-3">
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-mist text-ink-500">
@@ -594,16 +594,19 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           </span>
           <div>
             <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900">
-              发布给学生
-              <Badge tone="muted">待完成</Badge>
+              把试卷交给学生
+              <Badge tone="good">已可用（导出文件）</Badge>
+              <Badge tone="muted">一键发链接 · 待完成</Badge>
             </h3>
             <p className="mt-1 text-[12.5px] leading-relaxed text-ink-600">
-              当前是纯静态站点，数据只存各自浏览器，<b>没有服务端存储，无法把一份试卷“发出去”让别的设备打开</b>。
-              所以本轮只做到：教师端能看预置试卷与模拟班级摘要、能抽取自己 PDF 的文字。
+              现在的交接方式是<b>文件</b>：在这里校对完点「导出试卷文件」，把 <code className="rounded bg-mist px-1">.chempaper.json</code>
+              发给学生（微信、群文件、U 盘都行）；学生在「从老师的试卷选题 → 导入老师的试卷」里选中它，就能按题号复盘。
+              文件里只有题号、题干、选项、条件，<b>不含答案</b>，也不需要账号或服务器。
             </p>
             <p className="mt-2 text-[11.5px] text-ink-500">
-              要开通发布，需要加后端（数据库 + 一个发布链接），并用另一台设备或独立浏览器会话验证学生确实能打开——
-              在验证通过之前，这里不会显示“已发布”。
+              已验证：另一台设备（独立浏览器配置）导入后，题号、题干、选项、`N₂/H₂/NH₃/⇌` 均原样保留，点进去直接进入复盘。
+              尚未做的是「一键生成班级链接、学生打开即用」——那需要服务端存储与账号，按计划留到学校试用阶段；
+              在真机跨设备验证通过之前，这里不会显示「已发布」。
             </p>
           </div>
         </div>

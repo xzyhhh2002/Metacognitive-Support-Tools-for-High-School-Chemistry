@@ -318,13 +318,15 @@ export interface ReviewSubject {
 
 /** 一、我当时怎么选 */
 export interface ReviewRecall {
-  /** 选择题选项字母；null 表示选了「记不清」 */
+  /** 选择题选项字母；null 表示选了「记不清」或本题无选项 */
   choice: string | null;
   choiceUnknown: boolean;
+  /** 无选项题（计算题等）：学生当时写的原答案或算式 */
+  answerText?: string;
   /** 学生原话，任何环节都不改写 */
   basis: string;
   basisUnknown: boolean;
-  /** 最没把握的一步（步骤 id） */
+  /** 最没把握的一步（步骤 id，或 'custom' 表示自己填写） */
   hardestStep: string;
   hardestNote: string;
   hardestUnknown: boolean;
