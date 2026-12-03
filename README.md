@@ -76,9 +76,11 @@
 
 ### 零付费识别方案（本轮采用）
 
-- **学生照片**：Tesseract.js 在浏览器本地跑 `chi_sim + eng`，语言数据与 wasm 全部放在 `public/ocr/`（约 15.7 MB，随页面下载一次），**不联网、不产生费用、照片不出设备**。
+- **学生照片**：Tesseract.js 在浏览器本地跑 `chi_sim + eng`，语言数据与 wasm 全部放在 `public/ocr/`（约 18.6 MB，随页面下载一次并缓存），**不联网、不产生费用、照片不出设备**。
 - **教师 PDF**：`pdfjs-dist` 直接抽取 PDF 已有文字层（不做 OCR、不调用模型），按题号切题；扫描件会明确提示改用拍照逐题录入或另存带文字层的 PDF。
 - **后续追问与练习匹配**：完全沿用现有演示分支引擎与题库，不依赖任何模型。
+
+> 部署注意（踩过的坑，已修）：GitHub Pages 会给 `.gz` 自动加 `Content-Encoding: gzip`，浏览器已解压一次，tesseract 再解压就会失败，所以这里托管**未压缩**的 `.traineddata` 并设 `gzip: false`；另外 `scripts/push-gh.mjs` 曾按扩展名判断文本/二进制，把 `.traineddata` 当 UTF-8 编码导致文件损坏——现在改为“UTF-8 往返一致性”判断。
 
 #### 实测：本地 OCR 能识别什么、什么必须人工确认
 
