@@ -39,6 +39,7 @@ type Route =
   | { name: 'review-start' }
   | { name: 'review-upload' }
   | { name: 'review-paper' }
+  | { name: 'review-bank'; questionId: string }
   | { name: 'review-teacher' }
   | { name: 'settings' };
 
@@ -57,6 +58,7 @@ function parseHash(hash: string): Route {
     if (parts[1] === 'start') return { name: 'review-start' };
     if (parts[1] === 'upload') return { name: 'review-upload' };
     if (parts[1] === 'paper') return { name: 'review-paper' };
+    if (parts[1] === 'bank' && parts[2]) return { name: 'review-bank', questionId: parts[2] };
     return { name: 'review' };
   }
   if (parts[0] === 'settings') return { name: 'settings' };
@@ -233,6 +235,9 @@ export default function App() {
     body = <ReviewUploadPage navigate={navigate} />;
   } else if (route.name === 'review-paper') {
     body = <ReviewPaperPage navigate={navigate} />;
+  } else if (route.name === 'review-bank') {
+    // key 必须带题号：否则同一组件实例不会重新初始化，会残留上一份复盘
+    body = <ReviewPage key={route.questionId} navigate={navigate} bankId={route.questionId} />;
   } else if (route.name === 'review-teacher') {
     body = <ReviewTeacherPage navigate={navigate} />;
   } else if (route.name === 'settings') {

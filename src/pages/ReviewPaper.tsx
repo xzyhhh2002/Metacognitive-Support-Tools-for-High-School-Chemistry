@@ -1,15 +1,42 @@
+import { useRef, useState } from 'react';
 import { PRESET_PAPER, paperCoverage } from '../data/paper';
 import { getQuestion } from '../data';
 import type { PaperQuestion } from '../data/paper';
 import { startReviewWithSubject } from '../lib/reviewStore';
 import { REVIEW_CASE_ID } from '../data/review';
-import { Badge, Button, Callout, Card, SectionHeading, cn } from '../components/ui';
-import { IconArrow, IconCheck, IconPaper } from '../components/icons';
+import { clearImportedPaper, loadImportedPaper, parsePaperFile, saveImportedPaper } from '../lib/paperFile';
+import type { PaperFile } from '../lib/paperFile';
+import { Badge, Button, Callout, Card, SectionHeading } from '../components/ui';
+import { IconAlert, IconArrow, IconCheck, IconDoc, IconPaper } from '../components/icons';
+
+type Source = { kind: 'preset' } | { kind: 'imported'; paper: PaperFile };
 
 export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void }) {
   const coverage = paperCoverage();
+  const [imported, setImported] = useState<PaperFile | null>(() => loadImportedPaper());
+  const [source, setSource] = useState<Source>(imported ? { kind: 'imported', paper: imported } : { kind: 'preset' });
+  const [error, setError] = useState('');
+  const fileRef = useRef<HTMLInputElement>(null);
 
-  const start = (q: PaperQuestion) => {
+  const onImport = async (file: File | undefined) => {
+    if (!file) return;
+    setError('');
+    try {
+      const text = await file.text();
+      const parsed = parsePaperFile(text);
+      if (!parsed.ok || !parsed.paper) {
+        setError(parsed.error || '导入失败。');
+        return;
+      }
+      saveImportedPaper(parsed.paper);
+      setImported(parsed.paper);
+      setSource({ kind: 'imported', paper: parsed.paper });
+    } catch (err) {
+      setError(`读取文件失败：${err instanceof Error ? err.message : String(err)}`);
+    }
+  };
+
+  const startPreset = (q: PaperQuestion) => {
     startReviewWithSubject(REVIEW_CASE_ID, {
       source: 'paper',
       sourceId: q.linkedQuestionId,
@@ -21,6 +48,22 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
     });
     navigate('#/review');
   };
+
+  const startImported = (paper: PaperFile, no: number) => {
+    const q = paper.questions.find((item) => item.no === no);
+    if (!q) return;
+    startReviewWithSubject(REVIEW_CASE_ID, {
+      source: 'paper',
+      paperNo: q.no,
+      stem: q.stem,
+      options: q.options,
+      conditions: q.conditions.length ? q.conditions : [],
+      hasPractice: true,
+    });
+    navigate('#/review');
+  };
+
+  const current = source.kind === 'imported' ? source.paper : null;
 
   return (
     <div className="mx-auto w-full max-w-3xl px-4 pb-20 sm:px-6">
@@ -37,74 +80,191 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
         />
       </div>
 
+      {/* 导入 */}
       <Card className="mb-4 p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-start gap-3">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
-              <IconPaper className="h-4 w-4" />
+              <IconDoc className="h-4 w-4" />
             </span>
             <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-ink-900">{PRESET_PAPER.title}</h3>
-                <Badge tone="warn">预置试卷</Badge>
-              </div>
-              <p className="mt-0.5 text-xs text-ink-500">{PRESET_PAPER.subtitle}</p>
+              <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900">
+                导入老师的试卷
+                <Badge tone="info">导出／导入试卷</Badge>
+              </h3>
+              <p className="mt-0.5 text-[11.5px] text-ink-500">
+                老师导出的 <code className="rounded bg-mist px-1">.chempaper.json</code> 文件，在这里选一下即可按题号复盘。
+              </p>
             </div>
           </div>
-          <span className="text-[11px] text-ink-500">
-            有匹配练习 {coverage.linked}/{coverage.total} 题
-          </span>
+          <Button variant="secondary" size="sm" data-role="import-paper" onClick={() => fileRef.current?.click()}>
+            选择试卷文件
+          </Button>
         </div>
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-500">{PRESET_PAPER.note}</p>
+        <input
+          ref={fileRef}
+          type="file"
+          accept=".json,application/json"
+          className="hidden"
+          data-role="paper-file-input"
+          onChange={(e) => void onImport(e.target.files?.[0])}
+        />
+
+        {error && (
+          <Callout tone="warn" className="mt-3" title="导入失败" icon={<IconAlert className="h-4 w-4" />}>
+            {error}
+          </Callout>
+        )}
+
+        {imported && (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-mist/60 px-3 py-2">
+            <div className="min-w-0 text-[11.5px] text-ink-600">
+              <span className="font-medium text-ink-800">{imported.title}</span>
+              <span className="ml-2">{imported.questions.length} 题</span>
+              <span className="ml-2 text-ink-500">导入于 {new Date(imported.exportedAt).toLocaleString()}</span>
+            </div>
+            <div className="flex gap-2">
+              <Button
+                variant={source.kind === 'imported' ? 'soft' : 'ghost'}
+                size="sm"
+                data-role="use-imported"
+                onClick={() => setSource({ kind: 'imported', paper: imported })}
+              >
+                用这份试卷
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                data-role="clear-imported"
+                onClick={() => {
+                  clearImportedPaper();
+                  setImported(null);
+                  setSource({ kind: 'preset' });
+                }}
+              >
+                移除
+              </Button>
+            </div>
+          </div>
+        )}
       </Card>
 
-      <div className="space-y-2">
-        {PRESET_PAPER.questions.map((q) => {
-          const linked = !!q.linkedQuestionId && !!getQuestion(q.linkedQuestionId);
-          return (
-            <Card key={q.no} className="p-4">
-              <div className="flex items-start gap-3">
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mist text-sm font-semibold text-ink-700">
-                  {q.no}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`paper-stem-${q.no}`}>
-                    {q.stem}
-                  </p>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-500">
-                    <span className="inline-flex items-center gap-1">
-                      {linked ? (
-                        <>
-                          <IconCheck className="h-3 w-3 text-emerald-500" strokeWidth={3} />
-                          可匹配练习
-                        </>
-                      ) : (
-                        <span className="text-amber-600">暂无匹配练习</span>
-                      )}
-                    </span>
-                    <span>{q.focus}</span>
-                    <span>{q.conditions.slice(0, 2).join(' · ')}</span>
+      {/* 列表 */}
+      {current ? (
+        <>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-semibold text-ink-800">
+              {current.title}（老师导入）
+              <span className="ml-2 text-[11px] font-normal text-ink-500">{current.questions.length} 题</span>
+            </h3>
+            <Button variant="ghost" size="sm" onClick={() => setSource({ kind: 'preset' })}>
+              改用预置试卷
+            </Button>
+          </div>
+          <div className="space-y-2">
+            {current.questions.map((q) => (
+              <Card key={q.no} className="p-4">
+                <div className="flex items-start gap-3">
+                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mist text-sm font-semibold text-ink-700">
+                    {q.no}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`imported-stem-${q.no}`}>
+                      {q.stem}
+                    </p>
+                    <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-ink-500">
+                      <span>{q.options.length} 个选项</span>
+                      {q.conditions.slice(0, 2).map((c) => (
+                        <span key={c}>{c}</span>
+                      ))}
+                    </div>
                   </div>
+                  <Button
+                    variant="primary"
+                    size="sm"
+                    data-role={`imported-pick-${q.no}`}
+                    onClick={() => startImported(current, q.no)}
+                  >
+                    复盘这题
+                    <IconArrow className="h-3.5 w-3.5" />
+                  </Button>
                 </div>
-                <Button
-                  variant={q.no === 3 ? 'primary' : 'secondary'}
-                  size="sm"
-                  data-role={`paper-pick-${q.no}`}
-                  onClick={() => start(q)}
-                  className={cn('shrink-0')}
-                >
-                  复盘这题
-                  <IconArrow className="h-3.5 w-3.5" />
-                </Button>
+              </Card>
+            ))}
+          </div>
+        </>
+      ) : (
+        <>
+          <Card className="mb-4 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-start gap-3">
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
+                  <IconPaper className="h-4 w-4" />
+                </span>
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-semibold text-ink-900">{PRESET_PAPER.title}</h3>
+                    <Badge tone="warn">预置试卷</Badge>
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-500">{PRESET_PAPER.subtitle}</p>
+                </div>
               </div>
-            </Card>
-          );
-        })}
-      </div>
+              <span className="text-[11px] text-ink-500">
+                有匹配练习 {coverage.linked}/{coverage.total} 题
+              </span>
+            </div>
+            <p className="mt-2 text-[11px] leading-relaxed text-ink-500">{PRESET_PAPER.note}</p>
+          </Card>
 
-      <Callout tone="info" title="关于这份试卷" className="mt-4">
-        本轮先用<b>预置且已校对</b>的试卷跑通单题复盘；老师上传自己的整卷、核对拆题结果、再发布给学生，属于下一阶段（见教师入口说明）。
-      </Callout>
+          <div className="space-y-2">
+            {PRESET_PAPER.questions.map((q) => {
+              const linked = !!q.linkedQuestionId && !!getQuestion(q.linkedQuestionId);
+              return (
+                <Card key={q.no} className="p-4">
+                  <div className="flex items-start gap-3">
+                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mist text-sm font-semibold text-ink-700">
+                      {q.no}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`paper-stem-${q.no}`}>
+                        {q.stem}
+                      </p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-500">
+                        <span className="inline-flex items-center gap-1">
+                          {linked ? (
+                            <>
+                              <IconCheck className="h-3 w-3 text-emerald-500" strokeWidth={3} />
+                              可匹配练习
+                            </>
+                          ) : (
+                            <span className="text-amber-600">暂无匹配练习</span>
+                          )}
+                        </span>
+                        <span>{q.focus}</span>
+                        <span>{q.conditions.slice(0, 2).join(' · ')}</span>
+                      </div>
+                    </div>
+                    <Button
+                      variant={q.no === 3 ? 'primary' : 'secondary'}
+                      size="sm"
+                      data-role={`paper-pick-${q.no}`}
+                      onClick={() => startPreset(q)}
+                      className="shrink-0"
+                    >
+                      复盘这题
+                      <IconArrow className="h-3.5 w-3.5" />
+                    </Button>
+                  </div>
+                </Card>
+              );
+            })}
+          </div>
+
+          <Callout tone="info" title="关于这份试卷" className="mt-4">
+            预置试卷已校对；老师也可以上传自己的 PDF、校对后导出，你再从这里导入——全程不经服务器。
+          </Callout>
+        </>
+      )}
     </div>
   );
 }

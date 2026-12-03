@@ -2,9 +2,10 @@
  * 生成“类拍照”化学题测试图，用于实测浏览器本地 OCR。
  *
  * 说明：这不是相机实拍，而是用浏览器渲染的印刷体再叠加轻微旋转/模糊/色偏，
- * 用来模拟手机翻拍的退化。真实照片通常更差，报告里需注明这一点。
+ * 用来模拟手机翻拍的退化。真实照片通常更差。
  *
- * 用法：node scripts/make-test-photo.mjs <CDP ws> <输出路径> [样式标记]
+ * 用法：
+ *   node scripts/make-test-photo.mjs <CDP ws> <输出路径> [clear|poor] [equilibrium|dilution]
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,11 +13,45 @@ import path from 'node:path';
 const wsUrl = process.argv[2];
 const outRel = process.argv[3] || '.tmp/test-photo/question-a.png';
 const variant = process.argv[4] || 'clear';
+const kind = process.argv[5] || 'equilibrium';
 
 if (!wsUrl) {
   console.error('缺少 CDP WebSocket 地址');
   process.exit(2);
 }
+
+const EQUILIBRIUM = `
+  <div class="q">
+    <b>9.</b> 一定温度下，在恒容密闭容器中进行反应
+    N<sub>2</sub>(g) + 3H<sub>2</sub>(g) &#8652; 2NH<sub>3</sub>(g)，
+    达到平衡后，向容器中充入少量氩气（Ar，不参与反应）。下列说法正确的是
+  </div>
+  <div class="opt">A. 平衡向正反应方向移动</div>
+  <div class="opt">B. 平衡向逆反应方向移动</div>
+  <div class="opt">C. 平衡不移动，各组分浓度均不变</div>
+  <div class="opt">D. 平衡不移动，但 N<sub>2</sub> 的浓度增大</div>
+  <div class="fig">
+    <svg width="300" height="120" viewBox="0 0 300 120">
+      <line x1="34" y1="98" x2="286" y2="98" stroke="#444" stroke-width="1.4"/>
+      <line x1="34" y1="98" x2="34" y2="12" stroke="#444" stroke-width="1.4"/>
+      <polyline points="34,90 90,60 150,40 210,30 280,26" fill="none" stroke="#2b6cb0" stroke-width="2"/>
+      <text x="150" y="115" font-size="11" fill="#444" text-anchor="middle">时间 t / s</text>
+      <text x="6" y="60" font-size="11" fill="#444" transform="rotate(-90 6,60)">c / mol·L</text>
+    </svg>
+    <div class="cap">图 3　反应过程中 c(NH<sub>3</sub>) 随时间的变化</div>
+  </div>
+  <div class="q" style="margin-top:14px">
+    <b>10.</b> 同温下，将该容器体积压缩为原来的一半，其他条件不变，平衡将如何移动？请说明依据。
+  </div>`;
+
+const DILUTION = `
+  <div class="q">
+    <b>12.</b> 取 10 mL 2.0 mol·L<sup>-1</sup> 的盐酸，加水稀释至 250 mL。
+    稀释后盐酸的物质的量浓度是多少？请写出计算过程。
+  </div>
+  <div class="q" style="margin-top:14px">
+    <b>13.</b> 上述稀释过程中，盐酸的物质的量是否发生变化？为什么？
+  </div>`;
 
 const HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <style>
@@ -39,29 +74,8 @@ const HTML = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
   .cap { font-size: 12px; color:#666; margin-left:1.6em; }
 </style></head><body>
 <div class="paper">
-  <div class="head">高二化学 · 化学平衡单元测验（第 3 页）</div>
-  <div class="q">
-    <b>9.</b> 一定温度下，在恒容密闭容器中进行反应
-    N<sub>2</sub>(g) + 3H<sub>2</sub>(g) &#8652; 2NH<sub>3</sub>(g)，
-    达到平衡后，向容器中充入少量氩气（Ar，不参与反应）。下列说法正确的是
-  </div>
-  <div class="opt">A. 平衡向正反应方向移动</div>
-  <div class="opt">B. 平衡向逆反应方向移动</div>
-  <div class="opt">C. 平衡不移动，各组分浓度均不变</div>
-  <div class="opt">D. 平衡不移动，但 N<sub>2</sub> 的浓度增大</div>
-  <div class="fig">
-    <svg width="300" height="120" viewBox="0 0 300 120">
-      <line x1="34" y1="98" x2="286" y2="98" stroke="#444" stroke-width="1.4"/>
-      <line x1="34" y1="98" x2="34" y2="12" stroke="#444" stroke-width="1.4"/>
-      <polyline points="34,90 90,60 150,40 210,30 280,26" fill="none" stroke="#2b6cb0" stroke-width="2"/>
-      <text x="150" y="115" font-size="11" fill="#444" text-anchor="middle">时间 t / s</text>
-      <text x="6" y="60" font-size="11" fill="#444" transform="rotate(-90 6,60)">c / mol·L<tspan dy="-4" font-size="8">-1</tspan></text>
-    </svg>
-    <div class="cap">图 3　反应过程中 c(NH<sub>3</sub>) 随时间的变化</div>
-  </div>
-  <div class="q" style="margin-top:14px">
-    <b>10.</b> 同温下，将该容器体积压缩为原来的一半，其他条件不变，平衡将如何移动？请说明依据。
-  </div>
+  <div class="head">高二化学 · ${kind === 'dilution' ? '溶液浓度计算' : '化学平衡单元测验'}（第 3 页）</div>
+  ${kind === 'dilution' ? DILUTION : EQUILIBRIUM}
 </div>
 </body></html>`;
 
@@ -100,6 +114,6 @@ if (!shot.result?.data) {
 }
 fs.mkdirSync(path.dirname(outRel), { recursive: true });
 fs.writeFileSync(outRel, Buffer.from(shot.result.data, 'base64'));
-console.log(`已生成：${outRel}（${(fs.statSync(outRel).size / 1024).toFixed(0)} KB，样式=${variant}）`);
+console.log(`已生成：${outRel}（${(fs.statSync(outRel).size / 1024).toFixed(0)} KB，样式=${variant}，题型=${kind}）`);
 ws.close();
 process.exit(0);

@@ -10,9 +10,12 @@ import { createSessionId, nowIso } from './id';
  */
 const REVIEWS_KEY = 'chem-meta.reviews.v1';
 const DRAFT_KEY = 'chem-meta.review.draft.v1';
+/** 当前正在做的复盘 id：避免“上一份没做完的复盘”抢走新选的题 */
+const CURRENT_REVIEW_KEY = 'chem-meta.review.current.v1';
 
 export const REVIEW_STORAGE_KEY = REVIEWS_KEY;
 export const REVIEW_DRAFT_KEY = DRAFT_KEY;
+export const REVIEW_CURRENT_KEY = CURRENT_REVIEW_KEY;
 
 function canUseStorage(): boolean {
   try {
@@ -66,17 +69,35 @@ export function createReview(caseId: string, subject?: ReviewSubject): ReviewRec
   };
 }
 
-/** 学生端进入复盘时用：优先续做未完成的一条 */
+/** 学生端进入复盘时用：优先续做「当前」这一条，否则按兜底题目新开一份 */
 export function openOrCreate(caseId: string, fallbackSubject: ReviewSubject): ReviewRecord {
-  const open = loadReviews().find((r) => r.stage !== 'done');
-  if (open) return open;
-  return createReview(caseId, fallbackSubject);
+  const currentId = canUseStorage() ? localStorage.getItem(CURRENT_REVIEW_KEY) : null;
+  if (currentId) {
+    const current = loadReviews().find((r) => r.id === currentId);
+    if (current && current.stage !== 'done') return current;
+  }
+  const fresh = createReview(caseId, fallbackSubject);
+  setCurrentReview(fresh.id);
+  upsertReview(fresh);
+  return fresh;
+}
+
+export function setCurrentReview(id: string | null): void {
+  if (!canUseStorage()) return;
+  if (id) localStorage.setItem(CURRENT_REVIEW_KEY, id);
+  else localStorage.removeItem(CURRENT_REVIEW_KEY);
+}
+
+export function getCurrentReviewId(): string | null {
+  if (!canUseStorage()) return null;
+  return localStorage.getItem(CURRENT_REVIEW_KEY);
 }
 
 /** 拍照/试卷页确认题目后，创建一条新记录并交给 `#/review` 继续 */
 export function startReviewWithSubject(caseId: string, subject: ReviewSubject): ReviewRecord {
   const record = createReview(caseId, subject);
   upsertReview(record);
+  setCurrentReview(record.id);
   return record;
 }
 
@@ -84,4 +105,5 @@ export function clearReviews(): void {
   if (!canUseStorage()) return;
   localStorage.removeItem(REVIEWS_KEY);
   localStorage.removeItem(DRAFT_KEY);
+  localStorage.removeItem(CURRENT_REVIEW_KEY);
 }

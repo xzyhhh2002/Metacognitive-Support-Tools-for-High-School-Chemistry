@@ -1,44 +1,42 @@
 import type { ReviewCause } from '../types';
-import { PRESET_PAPER } from './paper';
+import type { ReviewTopic } from '../ai/subject';
 
 /**
- * 练习库：按「出错步骤 × 知识点」挑选，而不是只按知识点。
+ * 练习库：按「题型（物质与条件）× 卡点」挑选，而不是只按知识点。
  *
- * 为什么：两个学生可能选了同一个错误选项，但卡点不同——
+ * 为什么：两个学生可能选了同一个选项，但卡点不同——
  * 一个漏读了“恒容”，一个读到了“恒容”却把总压强当成反应物浓度变大。
- * 前者要练「条件识别与比较」，后者要练「浓度变化判断」。
+ * 前者练条件识别与比较，后者练浓度变化判断。
+ *
+ * 题型没有对应练习时（例如盐酸稀释计算题），pickPractice 返回 null，
+ * 界面必须明确显示“暂无匹配练习”，而不是硬塞一道不相干的题。
  *
  * 所有练习均已预先核对（verified: true），提交前不展示答案与提示。
  */
 
 export interface PracticeItem {
   id: string;
+  /** 针对的题型 */
+  topic: Exclude<ReviewTopic, 'unknown' | 'dilution'>;
   /** 针对的卡点 */
   forCause: ReviewCause;
-  /** 针对的知识点 */
   kcIds: string[];
-  /** 展示用的标签 */
   tag: string;
-  /** 为什么给你这道题（学生可见） */
   reason: string;
   stem: string;
   options: { key: string; text: string }[];
   answer: string;
-  /** 提交后展示 */
   explanation: string;
-  /** 提交后展示：和原题的关系 */
   contrast: string;
-  /** 依据合格的标准：说清浓度变化，或说清条件差异 */
   basisCheck: 'concentration' | 'condition';
   verified: true;
-  /** 来源：题库变式 / 预置试卷 */
   origin: string;
 }
 
 export const PRACTICES: PracticeItem[] = [
   {
     id: 'p-condition-compare',
-    basisCheck: 'condition',
+    topic: 'inert-p',
     forCause: 'condition',
     kcIds: ['eq-shift', 'eq-rate-vs-shift'],
     tag: '条件识别与比较',
@@ -55,12 +53,13 @@ export const PRACTICES: PracticeItem[] = [
       '恒压容器充入氩气后，为维持压强不变，容器体积必然增大，各组分浓度同比例减小，相当于减压。平衡向气体分子数增多的方向（逆反应方向）移动。',
     contrast:
       '与恒容充氩气对比：同样是“充入氩气、总压强变大”，恒容时浓度不变（不移动），恒压时体积变大、浓度变小（逆向移动）。区别只在“容器条件是恒容还是恒压”。',
+    basisCheck: 'condition',
     verified: true,
     origin: '预置试卷第 4 题（与第 3 题只改一个条件）',
   },
   {
     id: 'p-concentration-judge',
-    basisCheck: 'concentration',
+    topic: 'volume',
     forCause: 'concentration',
     kcIds: ['eq-shift', 'eq-rate-vs-shift'],
     tag: '浓度变化判断',
@@ -77,12 +76,13 @@ export const PRACTICES: PracticeItem[] = [
       '体积减半后，N₂、H₂、NH₃ 的浓度同时增大，但生成物侧气体分子数多，浓度商 Q 变小、Q < K，平衡向气体分子数减少的方向（正反应方向）移动。',
     contrast:
       '与充氩气对比：两题总压强都变大；但充氩气时各组分浓度不变，压缩体积时各组分浓度同倍增大。判断依据始终是“浓度变没变”，不是“压强变没变”。',
+    basisCheck: 'concentration',
     verified: true,
     origin: '题库 eq-c7 的已核对变式',
   },
   {
     id: 'p-concept-basics',
-    basisCheck: 'concentration',
+    topic: 'inert-v',
     forCause: 'concept',
     kcIds: ['eq-shift'],
     tag: '平衡移动的本质',
@@ -97,14 +97,14 @@ export const PRACTICES: PracticeItem[] = [
     answer: 'B',
     explanation:
       '恒容容器中充入惰性气体，各反应物与生成物的物质的量、体积都没变，所以浓度不变，正逆反应速率都不变，平衡不移动。总压强变大只是“惰性气体贡献的分压”，与平衡无关。',
-    contrast:
-      '这道题把“总压强”和“反应物分压”分开：能答对，说明你已经抓住“看浓度、不看总压”这个本质。',
+    contrast: '这道题把“总压强”和“反应物分压”分开：能答对，说明你已经抓住“看浓度、不看总压”这个本质。',
+    basisCheck: 'concentration',
     verified: true,
     origin: '题库 eq-c7 的同型变式（改为氦气）',
   },
   {
     id: 'p-reasoning-chain',
-    basisCheck: 'concentration',
+    topic: 'volume',
     forCause: 'reasoning',
     kcIds: ['eq-shift', 'eq-qk'],
     tag: '三步推理链',
@@ -119,22 +119,88 @@ export const PRACTICES: PracticeItem[] = [
     answer: 'A',
     explanation:
       '三步：①体积减半 → 各组分浓度都增大；②生成物侧气体分子数少（3 → 2），浓度商 Q < K；③平衡向正反应方向移动。',
-    contrast:
-      '思路与原题一致：先看条件改变的是体积还是物质的量，再落到浓度，最后比较 Q 与 K。',
+    contrast: '思路与原题一致：先看条件改变的是体积还是物质的量，再落到浓度，最后比较 Q 与 K。',
+    basisCheck: 'concentration',
     verified: true,
     origin: '题库 eq-shift 知识点的已核对变式',
   },
+  {
+    id: 'p-temperature-shift',
+    topic: 'temperature',
+    forCause: 'reasoning',
+    kcIds: ['eq-shift', 'eq-k-meaning'],
+    tag: '温度与平衡常数',
+    reason: '这道题改变的是温度，所以练「温度变了，K 和浓度各自怎么变」。',
+    stem: '一定温度下，反应 H₂(g) + I₂(g) ⇌ 2HI(g) ΔH < 0 已达平衡。升高温度后，HI 的体积分数减小，由此可以判断',
+    options: [
+      { key: 'A', text: '正反应为吸热反应' },
+      { key: 'B', text: '正反应为放热反应' },
+      { key: 'C', text: '该反应的平衡常数随温度升高而增大' },
+      { key: 'D', text: '无法判断反应的热效应' },
+    ],
+    answer: 'B',
+    explanation:
+      '升温后 HI 的体积分数减小，说明平衡向逆反应方向移动；升温使平衡向吸热方向移动，所以逆反应吸热、正反应放热（ΔH < 0）。同时 K 随温度升高而减小。',
+    contrast:
+      '与“升温使速率都变快”区分开：速率变快不等于平衡移动；平衡往哪边走，只看温度改变让哪一侧更“有利”，依据是 ΔH 的符号。',
+    basisCheck: 'concentration',
+    verified: true,
+    origin: '题库 eq-c8 的同型变式（换成 H₂/I₂ 体系）',
+  },
 ];
 
-/** 按卡点 + 知识点选练习；没有匹配时返回 null，由页面明确告知 */
-export function pickPractice(cause: ReviewCause, kcIds: string[]): PracticeItem | null {
-  const byCause = PRACTICES.filter((p) => p.forCause === cause);
-  if (!byCause.length) return null;
-  const byKc = byCause.find((p) => p.kcIds.some((k) => kcIds.includes(k)));
-  return byKc ?? byCause[0];
+/** 题型 → 卡点 → 练习 id；空对象表示该题型暂无匹配练习 */
+const TOPIC_PRACTICE: Record<
+  Exclude<ReviewTopic, 'unknown'>,
+  Partial<Record<ReviewCause, string>>
+> = {
+  'inert-v': {
+    condition: 'p-condition-compare',
+    concept: 'p-concept-basics',
+    reasoning: 'p-reasoning-chain',
+    concentration: 'p-concentration-judge',
+  },
+  'inert-p': {
+    condition: 'p-condition-compare',
+    concept: 'p-concept-basics',
+    reasoning: 'p-reasoning-chain',
+    concentration: 'p-concentration-judge',
+  },
+  volume: {
+    condition: 'p-condition-compare',
+    concept: 'p-concept-basics',
+    reasoning: 'p-reasoning-chain',
+    concentration: 'p-concentration-judge',
+  },
+  temperature: {
+    concept: 'p-temperature-shift',
+    reasoning: 'p-temperature-shift',
+    condition: 'p-temperature-shift',
+    concentration: 'p-temperature-shift',
+  },
+  qk: {
+    concept: 'p-reasoning-chain',
+    reasoning: 'p-reasoning-chain',
+    condition: 'p-condition-compare',
+    concentration: 'p-concentration-judge',
+  },
+  // 溶液稀释不属于化学平衡：明确不给练习
+  dilution: {},
+};
+
+/**
+ * 按题型 + 卡点挑练习。
+ * 题型没有对应练习（如盐酸稀释）时返回 null —— 调用方必须显示“暂无匹配练习”。
+ */
+export function pickPractice(topic: ReviewTopic, cause: ReviewCause): PracticeItem | null {
+  if (topic === 'unknown' || topic === 'dilution') return null;
+  const map = TOPIC_PRACTICE[topic];
+  const id = map?.[cause] ?? Object.values(map ?? {})[0];
+  if (!id) return null;
+  return PRACTICES.find((p) => p.id === id) ?? null;
 }
 
-/** 预置试卷里可选的“有匹配练习”的题号，用于学生端提示 */
-export const PAPER_LINKED_NUMBERS = PRESET_PAPER.questions
-  .filter((q) => !!q.linkedQuestionId)
-  .map((q) => q.no);
+/** 供界面说明：这类题有没有练习可给 */
+export function topicHasPractice(topic: ReviewTopic): boolean {
+  return pickPractice(topic, 'concept') !== null || pickPractice(topic, 'reasoning') !== null;
+}

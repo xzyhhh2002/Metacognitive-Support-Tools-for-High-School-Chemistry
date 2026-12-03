@@ -1,4 +1,6 @@
 import type { ReviewBranch, ReviewCause, ReviewDiagnosis, ReviewRecall } from '../types';
+import type { ReviewTopic, SubjectProfile } from './subject';
+import { subjectNoun, subjectPair } from './subject';
 
 /**
  * 讲评后复盘的演示分支引擎。
@@ -7,6 +9,9 @@ import type { ReviewBranch, ReviewCause, ReviewDiagnosis, ReviewRecall } from '.
  * 1. 每条 AI 消息最多一个问句；
  * 2. 不给出答案、不评价对错，只把学生的话指向具体条件与依据；
  * 3. 分支只看学生自己写的原话，不做能力推断。
+ *
+ * 追问不再写死“氮气/氩气”：先由 analyzeSubject 取出这道题的物质与条件，
+ * 再按题型套模板；题型未知时退回通用问法。
  */
 
 const CONDITION_MISS_RE =
@@ -40,42 +45,111 @@ export function classifyBranch(recall: ReviewRecall): ReviewBranch {
   return 'unclear';
 }
 
-/** 预设追问：每个分支最多 3 问，每问只有一个问号 */
-const PROBES: Record<ReviewBranch, string[]> = {
-  'reason-error': [
-    '你是根据题目里的哪一处，判断氮气浓度变大了？',
-    '题目给的条件是恒容还是恒压？',
-    '容器体积始终没变的时候，充入氩气会让氮气的浓度变大吗？',
-  ],
-  'condition-missed': [
-    '你漏掉的是题干里的哪个词？把它原样写下来。',
-    '下次拿到这类题，你会先检查什么？',
-    '这个检查，你打算放在读题的哪一步之前？',
-  ],
-  clear: [
-    '你能用一句话说清“恒容”和“恒压”在这道题里的区别吗？',
-    '今晚回看，你觉得这道题最容易被忽略的一步是什么？',
-  ],
-  unclear: [
-    '先不看答案，回忆一下：你当时在题干里盯住的第一个词是什么？',
-    '那个词之后，你紧接着想了什么？',
-  ],
-};
+/** 预设追问：每个分支最多 3 问，每问只有一个问号；按题型生成 */
+export function probesFor(topic: ReviewTopic, branch: ReviewBranch, profile: SubjectProfile): string[] {
+  const noun = subjectNoun(profile);
+  const pair = subjectPair(profile);
+
+  if (topic === 'dilution') {
+    return branch === 'unclear'
+      ? ['先回忆一下：你当时用的是哪一个公式？', '公式里的体积，你代的是稀释前还是稀释后的？']
+      : [
+          '你当时用的是哪一个公式或关系式？',
+          '题目里的“浓度”指稀释前还是稀释后？',
+          `算 ${noun} 的物质的量时，你确认过它没有变吗？`,
+        ];
+  }
+
+  if (topic === 'temperature') {
+    return branch === 'unclear'
+      ? ['回忆一下：你当时盯住的是温度，还是浓度？', '那个判断之后，你紧接着用了哪条规律？']
+      : [
+          `你判断的时候，看的是 ${noun} 的浓度变化，还是平衡常数随温度的变化？`,
+          '题目里的 ΔH 是正还是负，你当时确认了吗？',
+          '升温时正逆反应速率都变大，为什么平衡还会移动？',
+        ];
+  }
+
+  if (topic === 'qk') {
+    return branch === 'unclear'
+      ? ['回忆一下：你当时先算的是 Q 还是 K？', '算出来之后，你拿它和什么比较？']
+      : [
+          `你算 Q 的时候，代入的是哪几个物质的浓度？`,
+          `题给的 K 对应的是平衡状态，这一点你当时确认了吗？`,
+          `Q 和 K 比完之后，你判断 ${noun} 的变化用的是哪条规则？`,
+        ];
+  }
+
+  if (topic === 'volume') {
+    return branch === 'unclear'
+      ? ['回忆一下：你当时先看的是体积还是压强？', '看完之后，你想到了哪条规律？']
+      : [
+          `压缩体积以后，${noun} 的浓度变了吗？`,
+          '你先比较的是浓度商，还是总压强？',
+          `体积变化和 ${pair} 的浓度变化，你是怎么联系起来的？`,
+        ];
+  }
+
+  if (topic === 'inert-p') {
+    return branch === 'condition-missed'
+      ? ['你漏掉的是题干里的哪个词？把它原样写下来。', '下次拿到这类题，你会先检查什么？', '这个检查，你打算放在读题的哪一步之前？']
+      : branch === 'unclear'
+        ? ['回忆一下：你当时在题干里盯住的第一个词是什么？', '那个词之后，你紧接着想了什么？']
+        : [
+            '恒压容器充入氩气以后，容器体积会怎么变？',
+            `体积这样变，${noun} 的浓度是变大还是变小？`,
+            `浓度这样变，平衡该往哪边移动？`,
+          ];
+  }
+
+  if (topic === 'inert-v') {
+    return branch === 'reason-error'
+      ? [
+          `你是根据题目里的哪一处，判断${noun}浓度变大了？`,
+          '题目给的条件是恒容还是恒压？',
+          `容器体积始终没变的时候，充入氩气会让${noun}的浓度变大吗？`,
+        ]
+      : branch === 'condition-missed'
+        ? ['你漏掉的是题干里的哪个词？把它原样写下来。', '下次拿到这类题，你会先检查什么？', '这个检查，你打算放在读题的哪一步之前？']
+        : branch === 'clear'
+          ? [
+              '你能用一句话说清“恒容”和“恒压”在这道题里的区别吗？',
+              '今晚回看，你觉得这道题最容易被忽略的一步是什么？',
+            ]
+          : ['先不看答案，回忆一下：你当时在题干里盯住的第一个词是什么？', '那个词之后，你紧接着想了什么？'];
+  }
+
+  // 题型未知：通用问法，只依赖题干，不假装懂题意
+  return branch === 'condition-missed'
+    ? ['你漏掉的是题干里的哪个词？把它原样写下来。', '下次拿到这类题，你会先检查什么？']
+    : branch === 'reason-error'
+      ? [
+          '你是根据题干里的哪一处，得出这个判断的？',
+          `这道题的条件是“${profile.condition}”，你当时注意到了吗？`,
+          '如果要向同学解释你的判断，你会先说什么？',
+        ]
+      : ['先不看答案，回忆一下：你当时最先看题干里的哪一句？', '那句话之后，你紧接着做了什么判断？'];
+}
 
 const CLOSING: Record<ReviewBranch, string> = {
-  'reason-error': '先不下结论。你刚才说的这几句已经留在下面，等下对照变式题再看。',
+  'reason-error': '先不下结论。你刚才说的这几句已经留在下面，等下对照练习题再看。',
   'condition-missed': '记下来。这句话会出现在你的复盘小结里。',
-  clear: '好，把这两句留着，等会儿用变式题检验。',
+  clear: '好，把这两句留着，等会儿用练习题检验。',
   unclear: '没关系，记不清本身也是一种信息。先把它放在这里。',
 };
 
-export function probeCount(branch: ReviewBranch): number {
-  return PROBES[branch].length;
+export function probeCount(topic: ReviewTopic, branch: ReviewBranch, profile: SubjectProfile): number {
+  return probesFor(topic, branch, profile).length;
 }
 
 /** 第 index 条追问（0 起）；越界时返回收束语 */
-export function probeAt(branch: ReviewBranch, index: number): { text: string; closing: boolean } {
-  const list = PROBES[branch];
+export function probeAt(
+  topic: ReviewTopic,
+  branch: ReviewBranch,
+  profile: SubjectProfile,
+  index: number,
+): { text: string; closing: boolean } {
+  const list = probesFor(topic, branch, profile);
   if (index < list.length) return { text: list[index], closing: false };
   return { text: CLOSING[branch], closing: true };
 }

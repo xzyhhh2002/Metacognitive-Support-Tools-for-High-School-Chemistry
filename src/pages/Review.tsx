@@ -13,9 +13,11 @@ import {
 } from '../ai/review';
 import { getQuestion, getUnit } from '../data';
 import { REVIEW_CASE_ID, REVIEW_KEY_KCS, REVIEW_SOURCE_ID, REVIEW_STEPS } from '../data/review';
-import { pickPractice } from '../data/practice';
+import { pickPractice, topicHasPractice } from '../data/practice';
+import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
-import { openOrCreate, upsertReview } from '../lib/reviewStore';
+import { openOrCreate, setCurrentReview, startReviewWithSubject, upsertReview } from '../lib/reviewStore';
+import { guessConditions } from '../lib/paperFile';
 import { nowIso } from '../lib/id';
 import { Badge, Button, Callout, Card, Field, SectionHeading, TextArea, cn } from '../components/ui';
 import { IconArrow, IconBulb, IconCamera, IconChat, IconCheck, IconLock, IconTarget } from '../components/icons';
@@ -45,11 +47,27 @@ function defaultSubject(): ReviewSubject {
   };
 }
 
-export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
+export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => void; bankId?: string }) {
   const unit = useMemo(() => getUnit('equilibrium'), []);
   const kcs = unit?.kcs ?? [];
 
-  const [record, setRecord] = useState<ReviewRecord>(() => openOrCreate(REVIEW_CASE_ID, defaultSubject()));
+  const [record, setRecord] = useState<ReviewRecord>(() => {
+    // 从题库题号直接进入（#/review/bank/<id>）：每次都开一份新的复盘
+    if (bankId) {
+      const q = getQuestion(bankId);
+      if (q) {
+        return startReviewWithSubject(REVIEW_CASE_ID, {
+          source: 'bank',
+          sourceId: q.id,
+          stem: q.stem,
+          options: q.options ?? [],
+          conditions: guessConditions(q.stem),
+          hasPractice: true,
+        });
+      }
+    }
+    return openOrCreate(REVIEW_CASE_ID, defaultSubject());
+  });
   const subject = record.subject ?? defaultSubject();
 
   const [choice, setChoice] = useState<string | null>(record.recall?.choice ?? null);
@@ -71,16 +89,19 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
   const persist = (next: ReviewRecord) => {
     setRecord(next);
     upsertReview(next);
+    // 完成后清掉“当前复盘”：下次进来按新选的题开始，而不是又回到这一份
+    if (next.stage === 'done') setCurrentReview(null);
   };
 
   const recall = record.recall;
   const dialogue = record.dialogue;
   const practiceResult = record.practice;
   const branch = dialogue?.branch ?? (recall ? classifyBranch(recall) : null);
+  const profile = useMemo(() => analyzeSubject(subject), [subject]);
   const cause: ReviewCause | null = record.diagnosis
     ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
     : null;
-  const practice: PracticeItem | null = cause ? pickPractice(cause, subject.conditions.length ? ['eq-shift', 'eq-rate-vs-shift'] : []) : null;
+  const practice: PracticeItem | null = cause ? pickPractice(profile.topic, cause) : null;
 
   /* ------------------------- 一、还原想法 ------------------------- */
   const canSaveRecall =
@@ -112,7 +133,7 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
     };
     if (!record.dialogue && record.recall) {
       const b = classifyBranch(record.recall);
-      const first = probeAt(b, 0);
+      const first = probeAt(profile.topic, b, profile, 0);
       next.dialogue = {
         branch: b,
         turns: [{ role: 'ai', text: first.text, at: nowIso(), branch: b, kind: 'opening' }],
@@ -126,7 +147,7 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
   const send = (raw: string) => {
     if (!dialogue || dialogue.finishedAt || !raw.trim()) return;
     const answers = dialogue.answers + 1;
-    const next = probeAt(dialogue.branch, answers);
+    const next = probeAt(profile.topic, dialogue.branch, profile, answers);
     persist({
       ...record,
       dialogue: {
@@ -156,7 +177,7 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
       ? '记不清是哪一步'
       : REVIEW_STEPS.find((s) => s.id === recall.hardestStep)?.label ?? '未填写';
     const c = resolveCause(d, branch, recall.basis);
-    const picked = pickPractice(c, ['eq-shift', 'eq-rate-vs-shift']);
+    const picked = pickPractice(profile.topic, c);
     persist({
       ...record,
       stage: 'summary',
@@ -622,7 +643,6 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
                   variant="primary"
                   data-role="summary-next"
                   onClick={() => persist({ ...record, stage: 'variant' })}
-                  disabled={!practice}
                 >
                   {practice ? '去做这道练习' : '继续（暂无匹配练习）'}
                   <IconArrow className="h-4 w-4" />
@@ -643,13 +663,42 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
               </div>
 
               {!practice && (
-                <Callout tone="warn" title="这道题暂时没有匹配的练习" className="mb-4">
-                  你可以完成的环节：记录当时的想法、核对知识点与步骤、追问归因、写下改进策略。
-                  缺的是“自动推荐同类题”——因为题库里还没有这道题的已核对变式。
-                  <span className="mt-1 block text-[11px]">
-                    建议：先用预置试卷第 3 题或题库里的平衡移动题练，等老师补充这道题的变式后再回来。
-                  </span>
-                </Callout>
+                <div data-role="no-practice">
+                  <Callout tone="warn" title="这道题暂时没有匹配的练习" className="mb-4">
+                    题库里还没有与这道题对应的已核对变式。下面的内容仍然完整保留：
+                    <span className="mt-1 block text-[11px]">
+                      原图、你的原话、追问记录、错因与复盘小结都会保存；缺的只是“自动推荐同类题”。
+                    </span>
+                  </Callout>
+
+                  {subject.imageDataUrl && (
+                    <div className="mb-3">
+                      <div className="mb-1 text-[11px] text-ink-500">原图（已保留）</div>
+                      <img
+                        src={subject.imageDataUrl}
+                        alt="错题原图"
+                        data-role="no-practice-image"
+                        className="max-h-56 w-full rounded-xl border border-line object-contain"
+                      />
+                    </div>
+                  )}
+
+                  <div className="mb-3 rounded-xl bg-mist px-3 py-2">
+                    <div className="text-[11px] text-ink-500">你的原话（未改写）</div>
+                    <p className="mt-1 text-sm text-ink-800" data-role="no-practice-basis">
+                      {recall?.basisUnknown ? '（当时选了“记不清”）' : recall?.basis}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3">
+                    <div className="text-[12px] font-medium text-ink-800">通用复盘：三个可以自己问的问题</div>
+                    <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[12.5px] leading-relaxed text-ink-700">
+                      <li>这道题当时考的是哪一条公式或规律，我能不看答案说出来吗？</li>
+                      <li>我卡住的那一步，具体是“没想到”还是“想到了但算错/看错”？</li>
+                      <li>下次遇到同类题，我会先做什么动作（圈条件、写公式、还是先估数量级）？</li>
+                    </ol>
+                  </div>
+                </div>
               )}
 
               {practice && (
@@ -775,10 +824,10 @@ export function ReviewPage({ navigate }: { navigate: (path: string) => void }) {
                 )}
 
                 {!practice && (
-                  <Callout tone="warn" className="mt-4" title="本次没有匹配练习">
-                    这与题目是否超出题库覆盖有关。复盘的前四步（原话、考点、追问、错因）已完整保存。
-                  </Callout>
-                )}
+                <Callout tone="warn" className="mt-4" title="本次没有匹配练习" data-role="no-practice-note">
+                  这与题目是否超出题库覆盖有关。原图、原话、追问、错因与通用复盘都已完整保存，随时可以导出。
+                </Callout>
+              )}
               </Card>
 
               <Callout tone="info" title="关于证据" icon={<IconLock className="h-4 w-4" />}>

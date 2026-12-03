@@ -6,6 +6,8 @@ import { PRESET_PAPER, paperCoverage } from '../data/paper';
 import { paperQuestion } from '../data/paper';
 import { extractPdf } from '../lib/pdfText';
 import type { PdfExtractResult } from '../lib/pdfText';
+import { buildPaperFile, downloadPaper, guessConditions } from '../lib/paperFile';
+import type { PaperFileQuestion } from '../lib/paperFile';
 import { loadReviews } from '../lib/reviewStore';
 import { Badge, Button, Callout, Card, SectionHeading, cn } from '../components/ui';
 import { IconAlert, IconArrow, IconDoc, IconLock, IconPaper, IconTarget } from '../components/icons';
@@ -61,6 +63,50 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
   const [pdfName, setPdfName] = useState('');
   const pdfRef = useRef<HTMLInputElement>(null);
 
+  /** 校对列表：老师可改题号、题干，合并/拆分边界 */
+  const [editor, setEditor] = useState<PaperFileQuestion[]>([]);
+  const [editorTitle, setEditorTitle] = useState('老师上传的试卷');
+  const [editorMsg, setEditorMsg] = useState('');
+  const cursorRef = useRef<Record<number, number>>({});
+
+  const updateQ = (i: number, patch: Partial<PaperFileQuestion>) => {
+    setEditor((prev) => prev.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+  };
+
+  const mergeNext = (i: number) => {
+    setEditor((prev) => {
+      if (i >= prev.length - 1) return prev;
+      const a = prev[i];
+      const b = prev[i + 1];
+      const merged: PaperFileQuestion = {
+        no: a.no,
+        stem: `${a.stem.trim()}\n${b.stem.trim()}`.trim(),
+        options: [...a.options, ...b.options],
+        conditions: Array.from(new Set([...a.conditions, ...b.conditions])),
+      };
+      const next = prev.slice();
+      next.splice(i, 2, merged);
+      // 后面的题号顺延，保持连续
+      return next.map((q, idx) => (idx <= i ? q : { ...q, no: q.no - 1 > 0 ? q.no - 1 : idx + 1 }));
+    });
+  };
+
+  const splitAtCursor = (i: number) => {
+    const at = cursorRef.current[i] ?? 0;
+    setEditor((prev) => {
+      const q = prev[i];
+      const head = q.stem.slice(0, at).trim();
+      const tail = q.stem.slice(at).trim();
+      if (!head || !tail) {
+        setEditorMsg('请先把光标放在要切开的位置（前半段和后半段都不能为空）。');
+        return prev;
+      }
+      const next = prev.slice();
+      next.splice(i, 1, { ...q, stem: head }, { no: q.no + 1, stem: tail, options: [], conditions: guessConditions(tail) });
+      return next.map((item, idx) => (idx <= i ? item : { ...item, no: item.no + 1 }));
+    });
+  };
+
   const coverage = paperCoverage();
   const directionButNoBasis = Math.max(0, stats.directionCorrect - stats.explainsBasis);
   const firstQuote = stats.quotes[0];
@@ -72,9 +118,22 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
     if (!file) return;
     setPdfError('');
     setPdfName(file.name);
+    setEditorMsg('');
     try {
       const result = await extractPdf(file);
       setPdf(result);
+      if (!result.scanned && result.questions.length > 0) {
+        setEditor(
+          result.questions.map((q) => ({
+            no: q.no,
+            stem: q.text,
+            options: q.options,
+            conditions: guessConditions(q.text),
+          })),
+        );
+        setEditorTitle(file.name.replace(/\.pdf$/i, ''));
+        setEditorMsg(`已拆出 ${result.questions.length} 题，请核对题号与边界后导出。`);
+      }
     } catch (err) {
       setPdf(null);
       setPdfError(`PDF 读取失败：${err instanceof Error ? err.message : String(err)}`);
@@ -156,19 +215,180 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                 没有按题号切出题目。请确认卷面题号写成“1.”“2、”这类格式，或直接使用预置试卷。
               </p>
             ) : (
-              <ul className="mt-2 max-h-40 space-y-1 overflow-auto text-[11.5px] text-ink-600">
-                {pdf.questions.slice(0, 10).map((q) => (
-                  <li key={q.no} className="truncate">
-                    <span className="mr-2 font-medium text-ink-800">第 {q.no} 题</span>
-                    {q.text.slice(0, 60) || '（只有选项）'}
-                  </li>
-                ))}
-              </ul>
+              <p className="mt-2 text-[11.5px] text-ink-600">
+                拆题结果已进入下方的校对列表，修正题号与边界后即可导出。
+              </p>
             )}
-            <p className="mt-2 text-[11px] text-ink-500">
-              说明：PDF 文字抽取是零付费方案，能直接拿到已有文字；要不要用它替换预置试卷、以及发布给学生，属于下一阶段（见页底）。
+          </div>
+        )}
+      </Card>
+
+      {/* 试卷校对与导出 */}
+      <Card className="mb-4 p-4" data-role="paper-editor">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex flex-wrap items-center gap-2 text-sm font-semibold text-ink-900">
+              试卷校对与导出
+              <Badge tone="info">导出／导入试卷</Badge>
+            </h3>
+            <p className="mt-1 max-w-xl text-[11.5px] leading-relaxed text-ink-500">
+              拆题只是按题号机械切分，边界常常不对。请在这里改题号、合并或拆分边界，导出后学生就能在另一台设备导入。
             </p>
           </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              data-role="load-preset"
+              onClick={() => {
+                setEditor(
+                  PRESET_PAPER.questions.map((q) => ({
+                    no: q.no,
+                    stem: q.stem,
+                    options: q.options.map((o) => ({ ...o })),
+                    conditions: q.conditions.slice(),
+                  })),
+                );
+                setEditorTitle(PRESET_PAPER.title);
+                setEditorMsg('已载入预置试卷，可继续修改后导出。');
+              }}
+            >
+              载入预置试卷
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              data-role="export-paper"
+              disabled={editor.length === 0}
+              onClick={() => {
+                const file = buildPaperFile(editorTitle, editor);
+                downloadPaper(file);
+                setEditorMsg(`已导出 ${file.questions.length} 题。请把文件发给学生，由他们在「从老师的试卷选题」页导入。`);
+              }}
+            >
+              <IconDoc className="h-4 w-4" />
+              导出试卷文件
+            </Button>
+          </div>
+        </div>
+
+        {editor.length === 0 ? (
+          <p className="mt-3 text-[12px] text-ink-500">
+            还没有可校对的题目。上传带文字层的 PDF，或点「载入预置试卷」。
+          </p>
+        ) : (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="text-[11px] text-ink-500">试卷名称</span>
+              <input
+                data-role="paper-title"
+                value={editorTitle}
+                onChange={(e) => setEditorTitle(e.target.value)}
+                className="h-8 min-w-[12rem] flex-1 rounded-lg border border-line bg-white px-2 text-[12px]"
+              />
+              <span className="text-[11px] text-ink-500">
+                {editor.length} 题 · 共 {editor.reduce((n, q) => n + q.stem.length, 0)} 字
+              </span>
+            </div>
+
+            <div className="mt-3 space-y-2">
+              {editor.map((q, i) => (
+                <div key={i} className="rounded-xl border border-line bg-white p-3" data-role={`editor-item-${i}`}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-ink-500">第</span>
+                    <input
+                      data-role={`editor-no-${i}`}
+                      value={q.no}
+                      inputMode="numeric"
+                      onChange={(e) => updateQ(i, { no: Number(e.target.value.replace(/\D/g, '')) || 0 })}
+                      className="h-8 w-14 rounded-lg border border-line bg-white px-2 text-center text-[12px]"
+                    />
+                    <span className="text-[11px] text-ink-500">题</span>
+                    <span className="ml-auto flex flex-wrap gap-1">
+                      <button
+                        type="button"
+                        data-role={`editor-merge-${i}`}
+                        disabled={i === editor.length - 1}
+                        onClick={() => mergeNext(i)}
+                        className="rounded-lg border border-line px-2 py-1 text-[11px] text-ink-600 hover:border-brand-300 disabled:opacity-40"
+                      >
+                        与下一题合并
+                      </button>
+                      <button
+                        type="button"
+                        data-role={`editor-split-${i}`}
+                        onClick={() => splitAtCursor(i)}
+                        className="rounded-lg border border-line px-2 py-1 text-[11px] text-ink-600 hover:border-brand-300"
+                      >
+                        在光标处拆分
+                      </button>
+                      <button
+                        type="button"
+                        data-role={`editor-delete-${i}`}
+                        onClick={() => setEditor((prev) => prev.filter((_, j) => j !== i))}
+                        className="rounded-lg border border-line px-2 py-1 text-[11px] text-rose-600 hover:border-rose-300"
+                      >
+                        删除
+                      </button>
+                    </span>
+                  </div>
+                  <textarea
+                    data-role={`editor-stem-${i}`}
+                    value={q.stem}
+                    rows={3}
+                    onChange={(e) => updateQ(i, { stem: e.target.value })}
+                    onSelect={(e) => {
+                      cursorRef.current[i] = (e.target as HTMLTextAreaElement).selectionStart;
+                    }}
+                    onKeyUp={(e) => {
+                      cursorRef.current[i] = (e.target as HTMLTextAreaElement).selectionStart;
+                    }}
+                    className="mt-2 w-full resize-y rounded-lg border border-line bg-white px-2 py-1.5 text-[12.5px] leading-relaxed text-ink-800"
+                  />
+                  {q.options.length > 0 && (
+                    <div className="mt-1 text-[11px] text-ink-500">
+                      识别到 {q.options.length} 个选项：{q.options.map((o) => o.key).join('、')}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                data-role="editor-add"
+                onClick={() =>
+                  setEditor((prev) => [
+                    ...prev,
+                    { no: (prev[prev.length - 1]?.no ?? prev.length) + 1, stem: '', options: [], conditions: [] },
+                  ])
+                }
+                className="rounded-lg border border-line px-2.5 py-1 text-[11px] text-ink-600 hover:border-brand-300"
+              >
+                + 手动新增一题
+              </button>
+              <Button
+                variant="primary"
+                size="sm"
+                data-role="export-paper-bottom"
+                disabled={editor.filter((q) => q.stem.trim()).length === 0}
+                onClick={() => {
+                  const file = buildPaperFile(editorTitle, editor);
+                  downloadPaper(file);
+                  setEditorMsg(`已导出 ${file.questions.length} 题。学生端在「从老师的试卷选题」页导入即可。`);
+                }}
+              >
+                导出试卷文件
+              </Button>
+            </div>
+          </>
+        )}
+
+        {editorMsg && (
+          <p className="mt-2 rounded-lg bg-emerald-50 px-3 py-2 text-[11.5px] text-emerald-800" data-role="editor-msg">
+            {editorMsg}
+          </p>
         )}
       </Card>
 
