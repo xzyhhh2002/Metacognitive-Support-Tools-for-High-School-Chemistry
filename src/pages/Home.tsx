@@ -21,17 +21,17 @@ const PRINCIPLES = [
   {
     icon: <IconTarget className="h-5 w-5" />,
     title: '先判断，再验证',
-    body: '在 AI 介入之前，你先写下“我以为自己会什么”。这份原始判断会被锁定保存，之后不会被任何 AI 输出改写。',
+    body: '自评提交即锁定。',
   },
   {
     icon: <IconChat className="h-5 w-5" />,
-    title: 'AI 只问，不替你答',
-    body: '对话遵循苏格拉底式提问：不点破你的问题、不给答案，每次只问一个问题，直到你自己说出错误是怎么发生的。',
+    title: 'AI 只问，不替答',
+    body: '一次只问一个。',
   },
   {
     icon: <IconRoute className="h-5 w-5" />,
-    title: '脚手架会逐步撤走',
-    body: '引导强度分为三级。最后一关没有 AI：你要独立完成新题、判断掌握程度、分析错误并给出改进策略。',
+    title: '脚手架会撤走',
+    body: '最后一关没有 AI。',
   },
 ];
 
@@ -62,9 +62,8 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
             <br className="hidden sm:block" />
             再开始学<span className="text-brand-600">。</span>
           </h1>
-          <p className="mt-5 max-w-xl text-[15px] leading-relaxed text-ink-500">
-            这不是一个答疑工具，也不会直接给你解题答案。它会做一件更难的事：
-            让你发现“我以为我懂了”和“我实际做到了”之间的那道缝隙，然后陪你把这道缝隙说清楚。
+          <p className="mt-5 max-w-md text-[15px] leading-relaxed text-ink-500">
+            AI 只提问、不给答案，差距留给你自己说清楚。
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Button variant="primary" size="lg" onClick={() => onStart(unitId, scaffold, mode)}>
@@ -114,8 +113,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
               <div className="flex items-start gap-2">
                 <IconBulb className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
                 <p className="text-[13px] leading-relaxed text-ink-600">
-                  “你在『平衡常数』相关题目上给了 4 分信心，但两道都错了。
-                  先别急着解释——你当时是怎么判断的？”
+                  “四道题你都打了满分信心，错了两道——当时是怎么判断的？”
                 </p>
               </div>
             </div>
@@ -153,12 +151,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
       {/* ---------------- 单元选择 ---------------- */}
       <section className="mt-14">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold tracking-tight text-ink-900">选择学习单元</h2>
-            <p className="mt-1 text-sm text-ink-500">
-              “化学平衡”是完整演示单元；其他单元为精简单元，流程完全一致，题量较少。
-            </p>
-          </div>
+          <h2 className="text-xl font-semibold tracking-tight text-ink-900">选择学习单元</h2>
           <span className="chip">共 {units.length} 个单元</span>
         </div>
 
@@ -196,7 +189,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
                     {active && <IconCheck className="h-3 w-3" strokeWidth={3} />}
                   </span>
                 </div>
-                <p className="mt-3 text-[13px] leading-relaxed text-ink-500 line-clamp-2">{u.description}</p>
+                <p className="mt-3 text-[13px] leading-relaxed text-ink-500 line-clamp-1">{u.description}</p>
                 <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-ink-500">
                   <span>{u.kcs.length} 个知识点</span>
                   <span>{count} 道题</span>
@@ -213,10 +206,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
         <Card className="p-5 sm:p-6">
           <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
             <div>
-              <h3 className="text-sm font-semibold text-ink-800">本轮 AI 引导强度</h3>
-              <p className="mt-1 text-xs text-ink-500">
-                教师演示时可以手动切换。真实使用中，这个等级会随学生独立反思的质量逐步撤走。
-              </p>
+              <h3 className="text-sm font-semibold text-ink-800">AI 引导强度</h3>
               <div className="mt-3 grid gap-2 sm:grid-cols-3">
                 {SCAFFOLD_OPTIONS.map((opt) => (
                   <button
@@ -276,10 +266,10 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
               </div>
               <p className="mt-3 text-[11px] leading-relaxed text-ink-500">
                 {STATIC_DEMO ? (
-                  '当前是纯前端演示版：学习流程全部离线可用，不连接任何模型接口。'
+                  '纯前端演示版，离线可用。'
                 ) : (
                   <>
-                    真实模式需要服务端代理配置，密钥不会写入前端代码。
+                    密钥只在服务端。
                     <button
                       type="button"
                       className="ml-1 text-brand-600 underline-offset-2 hover:underline"
@@ -315,24 +305,12 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
       </section>
 
       {/* ---------------- 页脚说明 ---------------- */}
-      <section className="mt-12 grid gap-4 sm:grid-cols-2">
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-ink-800">这个系统会记录什么</h3>
-          <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink-500">
-            <li>· 你在 AI 介入前的自我评价与信心程度</li>
-            <li>· 每道题的作答、信心、用时与判分</li>
-            <li>· AI 对话全文，以及你独立完成的反思文本</li>
-            <li>· 无 AI 迁移测试的结果</li>
-          </ul>
-        </Card>
-        <Card className="p-5">
-          <h3 className="text-sm font-semibold text-ink-800">不会记录什么</h3>
-          <ul className="mt-2 space-y-1.5 text-[13px] leading-relaxed text-ink-500">
-            <li>· 姓名、学号、学校、班级等身份信息</li>
-            <li>· 任何上传到云端的内容（演示模式完全本地运行）</li>
-            <li>· 你随时可以在“数据与设置”中导出或清除全部数据</li>
-          </ul>
-        </Card>
+      <section className="mt-12 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-t border-line pt-6 text-xs text-ink-500">
+        <span>不收集身份信息</span>
+        <span className="text-line">·</span>
+        <span>数据只存本机浏览器</span>
+        <span className="text-line">·</span>
+        <span>随时可导出或清除</span>
       </section>
     </div>
   );
