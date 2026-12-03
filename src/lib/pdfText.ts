@@ -5,6 +5,8 @@
  * 只有扫描件（没有文字层）时，才提示老师手动录入或用学生端的拍照流程。
  */
 
+import { prettifyFormulas } from './formula';
+
 export interface ExtractedQuestion {
   no: number;
   text: string;
@@ -21,6 +23,47 @@ export interface PdfExtractResult {
 }
 
 const OPTION_RE = /^[（(]?\s*([A-D])\s*[)）.、．:：]\s*(.+)$/;
+/** 同一行里挤了多个选项：A. … B. … C. … */
+const INLINE_OPTION_RE = /(?:^|\s)([A-D])\s*[.、．:：]\s*/g;
+
+/**
+ * 拼接 PDF 里被硬换行切断的句子：
+ * 上一行没有以句末标点结束时，直接接上，避免出现“充 入”这种断字。
+ */
+export function joinWrappedLines(lines: string[]): string {
+  let out = '';
+  for (const line of lines) {
+    const t = line.trim();
+    if (!t) continue;
+    if (!out) {
+      out = t;
+      continue;
+    }
+    if (/[。！？：；、]$/.test(out)) out += `\n${t}`;
+    else out += t;
+  }
+  return out;
+}
+export function splitInlineOptions(line: string): { key: string; text: string }[] {
+  const marks: { key: string; at: number; end: number }[] = [];
+  INLINE_OPTION_RE.lastIndex = 0;
+  let m: RegExpExecArray | null;
+  while ((m = INLINE_OPTION_RE.exec(line)) !== null) {
+    marks.push({ key: m[1], at: m.index, end: m.index + m[0].length });
+  }
+  // 必须从 A 开始且顺序递增，避免把正文里的“A.”误判
+  if (marks.length < 2) return [];
+  const order = marks.map((x) => x.key).join('');
+  if (!/^A/.test(order)) return [];
+  const out: { key: string; text: string }[] = [];
+  for (let i = 0; i < marks.length; i += 1) {
+    const start = marks[i].end;
+    const end = i + 1 < marks.length ? marks[i + 1].at : line.length;
+    const body = line.slice(start, end).trim().replace(/^[，,、\s]+/, '');
+    if (body) out.push({ key: marks[i].key, text: body });
+  }
+  return out.length >= 2 ? out : [];
+}
 
 /** 按题号切分：兼容“1.”“1、”“第1题”“（1）”等写法 */
 export function splitQuestions(text: string): ExtractedQuestion[] {
@@ -53,11 +96,21 @@ export function splitQuestions(text: string): ExtractedQuestion[] {
     const options: { key: string; text: string }[] = [];
     const stemLines: string[] = [];
     for (const line of blockLines) {
+      const inline = splitInlineOptions(line);
+      if (inline.length >= 2) {
+        options.push(...inline);
+        continue;
+      }
       const m = line.match(OPTION_RE);
       if (m && m[2] && m[2].length >= 1) options.push({ key: m[1], text: m[2].trim() });
       else stemLines.push(line);
     }
-    out.push({ no: kept[i].no, text: stemLines.join('\n').trim(), options });
+    out.push({
+      no: kept[i].no,
+      // PDF 文字层会把 N₂ 压成 N2，这里按白名单还原下标，老师仍需核对
+      text: prettifyFormulas(joinWrappedLines(stemLines)),
+      options: options.map((o) => ({ key: o.key, text: prettifyFormulas(o.text) })),
+    });
   }
   return out;
 }

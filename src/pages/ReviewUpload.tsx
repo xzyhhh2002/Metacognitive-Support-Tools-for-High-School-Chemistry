@@ -168,9 +168,19 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
           />
 
           {phase === 'recognizing' && (
-            <div className="mt-4 flex items-center gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3">
-              <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
-              <span className="text-sm text-brand-800">正在本机识别…首次需加载约 10 MB 模型，请稍等</span>
+            <div className="mt-4 rounded-xl border border-brand-200 bg-brand-50/60 px-4 py-3">
+              <div className="flex items-center gap-3">
+                <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
+                <span className="text-sm text-brand-800">正在本机识别…首次需加载约 18 MB 模型，请稍等</span>
+              </div>
+              <button
+                type="button"
+                data-role="skip-to-prepared"
+                onClick={() => navigate('#/review/bank/eq-c7')}
+                className="mt-2 text-[11.5px] font-medium text-brand-700 underline-offset-2 hover:underline"
+              >
+                识别较慢？先用已校对的题目继续 →
+              </button>
             </div>
           )}
 
