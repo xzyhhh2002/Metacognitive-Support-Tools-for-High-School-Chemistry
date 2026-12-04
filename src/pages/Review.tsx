@@ -9,6 +9,7 @@ import {
   directionCorrect,
   explainsCondition,
   explainsConcentration,
+  judgeBasis,
   isUnclassified,
   probeAt,
   resolveCause,
@@ -106,6 +107,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
     ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
     : null;
   const practice: PracticeItem | null = cause ? pickPractice(profile.topic, cause) : null;
+  const basisVerdict = practice
+    ? judgeBasis(practiceResult?.basis ?? '', practice.basisCheck)
+    : { verdict: 'empty' as const, label: '', needsCheck: false };
 
   /* ------------------------- 一、还原想法 ------------------------- */
   const hasOptions = subject.options.length > 0;
@@ -885,35 +889,46 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
                 {practiceResult && practice && (
                   <>
+                    {/* 选项判分与理由反馈分开呈现，避免学生把“选项对”读成“理由也对” */}
                     <div className="mt-4 flex flex-wrap gap-2">
                       <span data-role="result-direction">
                         <Badge tone={practiceResult.correct ? 'good' : 'bad'}>
-                          判断：{practiceResult.correct ? '正确' : '错误'}
+                          选项：{practiceResult.correct ? '正确' : '错误'}
                         </Badge>
                       </span>
                       <span data-role="result-basis">
                         <Badge
                           tone={
-                            (practice.basisCheck === 'concentration'
-                              ? explainsConcentration(practiceResult.basis)
-                              : explainsCondition(practiceResult.basis))
+                            basisVerdict.verdict === 'clear'
                               ? 'good'
-                              : 'warn'
+                              : basisVerdict.verdict === 'opposite'
+                                ? 'bad'
+                                : 'warn'
                           }
                         >
-                          依据：
-                          {(practice.basisCheck === 'concentration'
-                            ? explainsConcentration(practiceResult.basis)
-                            : explainsCondition(practiceResult.basis))
-                            ? practice.basisCheck === 'concentration'
-                              ? '说清了浓度变化'
-                              : '说清了条件差异'
-                            : practice.basisCheck === 'concentration'
-                              ? '还没说到浓度'
-                              : '还没说清条件'}
+                          理由：{basisVerdict.label}
                         </Badge>
                       </span>
                     </div>
+
+                    {basisVerdict.needsCheck && (
+                      <div data-role="basis-recheck">
+                        <Callout tone="warn" className="mt-3" title="再检查一步">
+                          选对方向不等于理由成立。请回头看一下：压缩体积的瞬间，各反应物的浓度到底是变大还是变小？
+                          <button
+                            type="button"
+                            data-role="retry-basis"
+                            onClick={() => {
+                              setPracticeBasis('');
+                              persist({ ...record, stage: 'variant' });
+                            }}
+                            className="ml-1 font-medium text-brand-700 underline-offset-2 hover:underline"
+                          >
+                            改写理由
+                          </button>
+                        </Callout>
+                      </div>
+                    )}
 
                     <Callout tone="info" className="mt-4" title="对照" icon={<IconBulb className="h-4 w-4" />}>
                       {practice.contrast}

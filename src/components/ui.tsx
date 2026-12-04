@@ -117,13 +117,14 @@ export function Callout({
   children,
   icon,
   className,
+  ...rest
 }: {
   tone?: Tone;
   title?: string;
   children: ReactNode;
   icon?: ReactNode;
   className?: string;
-}) {
+} & Omit<React.HTMLAttributes<HTMLDivElement>, 'title' | 'children'>) {
   const bg =
     tone === 'warn'
       ? 'bg-amber-50/70 border-amber-200/80'
@@ -133,7 +134,7 @@ export function Callout({
           ? 'bg-emerald-50/70 border-emerald-200/80'
           : 'bg-brand-50/70 border-brand-200/70';
   return (
-    <div className={cn('rounded-xl border px-4 py-3 text-sm leading-relaxed', bg, className)}>
+    <div className={cn('rounded-xl border px-4 py-3 text-sm leading-relaxed', bg, className)} {...rest}>
       {(title || icon) && (
         <div className="mb-1 flex items-center gap-2 font-medium text-ink-800">
           {icon}

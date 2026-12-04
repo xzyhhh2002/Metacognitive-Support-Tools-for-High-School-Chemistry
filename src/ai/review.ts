@@ -167,8 +167,20 @@ const CLOSING: Record<ReviewBranch, string> = {
   'reason-error': '先不下结论。你刚才说的这几句已经留在下面，等下对照练习题再看。',
   'condition-missed': '记下来。这句话会出现在你的复盘小结里。',
   clear: '好，把这两句留着，等会儿用练习题检验。',
+  // 只有在学生主动选“记不清”时才会用到这句（见 closingFor）
   unclear: '没关系，记不清本身也是一种信息。先把它放在这里。',
 };
+
+/**
+ * 收束语：不能对“说清了理由”的学生说“记不清”。
+ * 系统分不出类但学生写了内容时，改用中性承接，并把判断交还给学生。
+ */
+export function closingFor(branch: ReviewBranch, basisUnknown: boolean, basis = ''): string {
+  if (branch === 'unclear' && !basisUnknown && basis.trim().length >= 4) {
+    return '这句已经留下了。下面由你自己判断：这次的困难主要出在哪里？';
+  }
+  return CLOSING[branch];
+}
 
 export function probeCount(
   topic: ReviewTopic,
@@ -189,7 +201,8 @@ export function probeAt(
 ): { text: string; closing: boolean } {
   const list = probesFor(topic, branch, profile, basis);
   if (index < list.length) return { text: list[index], closing: false };
-  return { text: CLOSING[branch], closing: true };
+  // 收束语要看学生是“真记不清”还是“系统没分类”，见 closingFor
+  return { text: closingFor(branch, false, basis), closing: true };
 }
 
 export const DIAGNOSIS_LABEL: Record<ReviewDiagnosis, string> = {
@@ -206,12 +219,79 @@ export const PRACTICE: Record<ReviewDiagnosis, string> = {
   undecided: '把这道题的条件抄一遍，再补一句“这个条件改变了什么”。',
 };
 
+/**
+ * 依据判定的三档结果。
+ *
+ * 旧的 explainsConcentration 只看“有没有出现增大”，会把
+ * 「各反应物的浓度并没有增大」判成“说清了浓度变化”——这是错的。
+ * 这里显式区分否定、矛盾与说不准，界面据此给不同反馈。
+ */
+export type BasisVerdict = 'clear' | 'opposite' | 'vague' | 'empty';
+
+export interface BasisJudgement {
+  verdict: BasisVerdict;
+  /** 给学生看的一句话，不评价对错人格，只说这句话是否足以支撑判断 */
+  label: string;
+  /** 是否需要学生再检查一步 */
+  needsCheck: boolean;
+}
+
+const NEGATED_INCREASE =
+  /并没有?(增大|变大|升高|增加)|没有(增大|变大|升高|增加)|不(会)?(增大|变大|升高|增加)|未(增大|变大|升高|增加)|反而(减小|变小|降低|减少)|浓度(不变|没有变|未变)/;
+
+const HEDGE = /只知道|不确定|说不好|大概|可能|也许|反正|应该是|好像是|不清楚/;
+
+/** 判断“浓度会怎样变”这类依据是否真的说清了 */
+export function judgeConcentrationBasis(text: string): BasisJudgement {
+  const t = text.trim();
+  if (!t) return { verdict: 'empty', label: '还没有写依据', needsCheck: true };
+  if (!CONCENTRATION_RE.test(t)) {
+    if (HEDGE.test(t) || PRESSURE_RE.test(t)) {
+      return {
+        verdict: 'vague',
+        label: '还没说到各组分浓度，只凭压强不足以判断',
+        needsCheck: true,
+      };
+    }
+    return { verdict: 'vague', label: '还没说到各组分浓度', needsCheck: true };
+  }
+  if (NEGATED_INCREASE.test(t)) {
+    return {
+      verdict: 'opposite',
+      label: '这句话和事实相反：压缩体积时反应物浓度是增大的',
+      needsCheck: true,
+    };
+  }
+  if (HEDGE.test(t)) {
+    return { verdict: 'vague', label: '还不太确定，再想一想浓度到底怎么变', needsCheck: true };
+  }
+  if (/增大|变大|升高|增加|翻倍|加倍|同倍/.test(t)) {
+    return { verdict: 'clear', label: '说清了浓度变化', needsCheck: false };
+  }
+  return { verdict: 'vague', label: '提到了浓度，但没说清变大还是变小', needsCheck: true };
+}
+
+/** 判断“条件差异（恒容 / 恒压）”这类依据是否说清 */
+export function judgeConditionBasis(text: string): BasisJudgement {
+  const t = text.trim();
+  if (!t) return { verdict: 'empty', label: '还没有写依据', needsCheck: true };
+  const mentionsCondition = /恒容|恒压|体积不变|体积增大|体积变大|容积/.test(t);
+  const mentionsChange = /不变|增大|减小|变大|变小|同倍/.test(t);
+  if (mentionsCondition && mentionsChange) {
+    return { verdict: 'clear', label: '说清了条件差异', needsCheck: false };
+  }
+  if (HEDGE.test(t)) return { verdict: 'vague', label: '还不太确定，再对一下两个条件的差别', needsCheck: true };
+  if (mentionsCondition) return { verdict: 'vague', label: '提到了条件，但没说清它对浓度的影响', needsCheck: true };
+  return { verdict: 'vague', label: '还没说清恒容和恒压的差别', needsCheck: true };
+}
+
+export function judgeBasis(text: string, check: 'concentration' | 'condition'): BasisJudgement {
+  return check === 'concentration' ? judgeConcentrationBasis(text) : judgeConditionBasis(text);
+}
+
 /** 变式是否说明了“条件如何影响反应物浓度”，师生两侧用同一套规则 */
 export function explainsConcentration(text: string): boolean {
-  const t = text.trim();
-  if (!CONCENTRATION_RE.test(t)) return false;
-  if (/浓度不变|浓度没有变|浓度未变/.test(t)) return false;
-  return /增大|变大|升高|增加|翻倍|加倍|同倍|变大/.test(t);
+  return judgeConcentrationBasis(text).verdict === 'clear';
 }
 
 export function directionCorrect(choice: string, expected: string): boolean {
@@ -220,11 +300,7 @@ export function directionCorrect(choice: string, expected: string): boolean {
 
 /** 变式/练习依据里是否说清了“条件差异”（恒容 vs 恒压） */
 export function explainsCondition(text: string): boolean {
-  const t = text.trim();
-  if (!t) return false;
-  const mentionsCondition = /恒容|恒压|体积不变|体积增大|体积变大|容积/.test(t);
-  const mentionsChange = /不变|增大|减小|变大|变小|同倍|不变/.test(t);
-  return mentionsCondition && mentionsChange;
+  return judgeConditionBasis(text).verdict === 'clear';
 }
 
 /**
