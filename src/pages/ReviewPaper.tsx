@@ -1,18 +1,19 @@
 import { useRef, useState } from 'react';
-import { PRESET_PAPER, paperCoverage } from '../data/paper';
+import { PRESET_PAPER } from '../data/paper';
+import { analyzeSubject } from '../ai/subject';
+import { topicHasPractice } from '../data/practice';
 import { getQuestion } from '../data';
 import type { PaperQuestion } from '../data/paper';
 import { startReviewWithSubject } from '../lib/reviewStore';
 import { REVIEW_CASE_ID } from '../data/review';
 import { clearImportedPaper, loadImportedPaper, parsePaperFile, saveImportedPaper } from '../lib/paperFile';
 import type { PaperFile } from '../lib/paperFile';
-import { Badge, Button, Callout, Card, SectionHeading } from '../components/ui';
-import { IconAlert, IconArrow, IconCheck, IconDoc, IconPaper } from '../components/icons';
+import { Badge, Button, Callout, Card, SectionHeading, cn } from '../components/ui';
+import { IconAlert, IconArrow, IconDoc, IconPaper } from '../components/icons';
 
 type Source = { kind: 'preset' } | { kind: 'imported'; paper: PaperFile };
 
 export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void }) {
-  const coverage = paperCoverage();
   const [imported, setImported] = useState<PaperFile | null>(() => loadImportedPaper());
   const [source, setSource] = useState<Source>(imported ? { kind: 'imported', paper: imported } : { kind: 'preset' });
   const [error, setError] = useState('');
@@ -162,35 +163,40 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
             </Button>
           </div>
           <div className="space-y-2">
-            {current.questions.map((q) => (
-              <Card key={q.no} className="p-4">
-                <div className="flex items-start gap-3">
-                  <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mist text-sm font-semibold text-ink-700">
-                    {q.no}
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <p className="line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`imported-stem-${q.no}`}>
+            {current.questions.map((q) => {
+              const t = analyzeSubject({ stem: q.stem, conditions: q.conditions }).topic;
+              const linked = topicHasPractice(t);
+              return (
+                <Card key={q.no} className="p-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="text-lg leading-none font-semibold text-ink-700">{q.no}</span>
+                      <span
+                        role="img"
+                        aria-label={linked ? '有配套练习' : '暂无配套练习'}
+                        title={linked ? '有配套练习' : '暂无配套练习'}
+                        className={cn('text-[13px] leading-none', linked ? 'text-brand-600' : 'text-ink-400')}
+                      >
+                        {linked ? '◆' : '◇'}
+                      </span>
+                    </span>
+                    <p className="min-w-0 flex-1 line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`imported-stem-${q.no}`}>
                       {q.stem}
                     </p>
-                    <div className="mt-1 flex flex-wrap gap-x-3 text-[11px] text-ink-500">
-                      <span>{q.options.length} 个选项</span>
-                      {q.conditions.slice(0, 2).map((c) => (
-                        <span key={c}>{c}</span>
-                      ))}
-                    </div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      data-role={`imported-pick-${q.no}`}
+                      onClick={() => startImported(current, q.no)}
+                      className="shrink-0"
+                    >
+                      复盘这题
+                      <IconArrow className="h-3.5 w-3.5" />
+                    </Button>
                   </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    data-role={`imported-pick-${q.no}`}
-                    onClick={() => startImported(current, q.no)}
-                  >
-                    复盘这题
-                    <IconArrow className="h-3.5 w-3.5" />
-                  </Button>
-                </div>
-              </Card>
-            ))}
+                </Card>
+              );
+            })}
           </div>
         </>
       ) : (
@@ -205,45 +211,51 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="text-sm font-semibold text-ink-900">{PRESET_PAPER.title}</h3>
                     <Badge tone="warn">预置试卷</Badge>
+                    <span className="text-[11px] text-ink-500">已校对 · {PRESET_PAPER.questions.length} 题</span>
                   </div>
                   <p className="mt-0.5 text-xs text-ink-500">{PRESET_PAPER.subtitle}</p>
                 </div>
               </div>
-              <span className="text-[11px] text-ink-500">
-                有匹配练习 {coverage.linked}/{coverage.total} 题
-              </span>
             </div>
             <p className="mt-2 text-[11px] leading-relaxed text-ink-500">{PRESET_PAPER.note}</p>
           </Card>
+
+          {/* 图例放在第一题之前 */}
+          <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-white px-3 py-2 text-[11.5px] text-ink-600" data-role="paper-legend">
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="text-brand-600">◆</span>
+              有配套练习
+            </span>
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true" className="text-ink-400">◇</span>
+              暂无配套练习
+            </span>
+            <span className="text-ink-400">两种都可以点「复盘这题」</span>
+          </div>
 
           <div className="space-y-2">
             {PRESET_PAPER.questions.map((q) => {
               const linked = !!q.linkedQuestionId && !!getQuestion(q.linkedQuestionId);
               return (
-                <Card key={q.no} className="p-4">
-                  <div className="flex items-start gap-3">
-                    <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-mist text-sm font-semibold text-ink-700">
-                      {q.no}
+                <Card key={q.no} className="p-3.5">
+                  <div className="flex items-center gap-3">
+                    <span className="flex shrink-0 items-baseline gap-1.5">
+                      <span className="text-lg leading-none font-semibold text-ink-700" data-role={`paper-no-${q.no}`}>
+                        {q.no}
+                      </span>
+                      <span
+                        data-role={`paper-status-${q.no}`}
+                        role="img"
+                        aria-label={linked ? '有配套练习' : '暂无配套练习'}
+                        title={linked ? '有配套练习' : '暂无配套练习'}
+                        className={cn('text-[13px] leading-none', linked ? 'text-brand-600' : 'text-ink-400')}
+                      >
+                        {linked ? '◆' : '◇'}
+                      </span>
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`paper-stem-${q.no}`}>
-                        {q.stem}
-                      </p>
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-500">
-                        <span className="inline-flex items-center gap-1">
-                          {linked ? (
-                            <>
-                              <IconCheck className="h-3 w-3 text-emerald-500" strokeWidth={3} />
-                              已校对 · 可配套练习
-                            </>
-                          ) : (
-                            <span className="text-amber-600">已校对 · 暂无配套练习</span>
-                          )}
-                        </span>
-                        {/* 不展示 focus：它包含“不移动/浓度不变”这类结论，提交原话前不应出现 */}
-                        <span>{q.conditions.slice(0, 2).join(' · ')}</span>
-                      </div>
-                    </div>
+                    <p className="min-w-0 flex-1 line-clamp-2 text-sm leading-relaxed text-ink-800" data-role={`paper-stem-${q.no}`}>
+                      {q.stem}
+                    </p>
                     <Button
                       variant={q.no === 3 ? 'primary' : 'secondary'}
                       size="sm"
@@ -261,7 +273,7 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
           </div>
 
           <Callout tone="info" title="关于这份试卷" className="mt-4">
-            预置试卷已校对；老师也可以上传自己的 PDF、校对后导出，你再从这里导入——全程不经服务器。
+            老师也可以上传自己的 PDF、校正题号与边界后导出，你再从这里导入——全程不经服务器。
           </Callout>
         </>
       )}

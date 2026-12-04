@@ -336,6 +336,8 @@ export interface ReviewRecall {
 /** 一（续）核对知识点与解题步骤 */
 export interface ReviewRecap {
   kcs: string[];
+  /** 学生自己补充的知识点（题库未覆盖时） */
+  kcsCustom?: string[];
   steps: string[];
   savedAt: string;
 }

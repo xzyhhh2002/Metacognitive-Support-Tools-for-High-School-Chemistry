@@ -58,6 +58,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
   const question = paperQuestion(no);
   const local = useMemo(() => loadReviews().filter((r) => r.stage === 'done'), []);
   const [openQuote, setOpenQuote] = useState(false);
+  const [showMethod, setShowMethod] = useState(false);
   const [pdf, setPdf] = useState<PdfExtractResult | null>(null);
   const [pdfError, setPdfError] = useState('');
   const [pdfName, setPdfName] = useState('');
@@ -146,7 +147,6 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         <SectionHeading
           eyebrow="教师入口"
           title="明天讲评，先看这一题"
-          desc="按题号看：多少人参与、自报卡在哪、无提示变式里实际出了什么问题。"
           right={
             <div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={() => navigate('#/review')}>
@@ -431,11 +431,37 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         )}
       </Card>
 
-      <Callout tone="warn" title="数据来源说明" className="mb-4">
-        下面的数字来自 <b>{COHORT_LABEL}</b>（第 {no} 题的 {stats.participants} 条人工构造记录），
-        <b>不是真实采集</b>。每个数字都由与学生端相同的规则从原始文字实时算出，页面下方可展开一条匿名理由。
-        真实记录只存在各自学生的浏览器里，本页底部的「本机记录」单独列出。
-      </Callout>
+      {/* 醒目的短标签：一眼分清模拟数据与本机记录 */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <span className="chip bg-amber-50 text-amber-800" data-role="stats-chip">
+          模拟班级 · 第 {no} 题 · {stats.participants} 人参与
+        </span>
+        <span className="text-[11px] text-ink-500">下面四个数字都来自这份模拟数据</span>
+        <button
+          type="button"
+          data-role="toggle-method"
+          onClick={() => setShowMethod((v) => !v)}
+          className="ml-auto text-[11px] text-brand-600 underline-offset-2 hover:underline"
+        >
+          {showMethod ? '收起统计口径' : '查看统计口径'}
+        </button>
+      </div>
+
+      {showMethod && (
+        <Callout tone="warn" title="统计口径" className="mb-3" data-role="method-panel">
+          <b>{COHORT_LABEL}</b>：第 {no} 题的 {stats.participants} 条人工构造记录，<b>不是真实采集</b>；
+          每个数字都由与学生端相同的规则从原始文字实时算出。
+          <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11.5px]">
+            <li>参与复盘：分母＝模拟班级人数 {stats.classSize}</li>
+            <li>自报漏读条件：原话含“漏读/没注意/没看清”，且提到条件或浓度；分母＝参与人数</li>
+            <li>变式中仍沿用错误推理：依据没说清题意要点；分母＝参与人数</li>
+            <li>变式判断正确：选项判断正确；分母＝参与人数</li>
+          </ul>
+          <span className="mt-1 block text-[11px]">
+            真实记录只存在各自学生的浏览器里，本页底部「本机记录」单独列出，不与模拟数据合并。
+          </span>
+        </Callout>
+      )}
 
       {/* 指标 */}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -444,25 +470,21 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           value={stats.participants}
           total={stats.classSize}
           metricId="participants"
-          hint={`模拟班级 ${stats.classSize} 人，${stats.classSize - stats.participants} 人未参与（分母＝班级人数）`}
+          hint={`未参与 ${stats.classSize - stats.participants} 人`}
         />
         <Metric
           label="自报漏读条件"
           value={stats.missedCondition}
           total={stats.participants}
           metricId="missed"
-          hint="原话含“漏读/没注意/没看清”，且提到恒容或浓度（分母＝参与人数）"
+          hint="分母＝参与人数"
         />
         <Metric
-          label="变式中仍沿用错误推理"
+          label="仍沿用错误推理"
           value={stats.keptWrongReason}
           total={stats.participants}
           metricId="kept-wrong"
-          hint={
-            stats.basis === 'condition'
-              ? '依据里没说清恒容/恒压的条件差异（分母＝参与人数）'
-              : '依据只说“压强”，没回到各组分浓度（分母＝参与人数）'
-          }
+          hint="分母＝参与人数"
           tone="amber"
         />
         <Metric
@@ -470,7 +492,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           value={stats.directionCorrect}
           total={stats.participants}
           metricId="direction"
-          hint={`其中 ${directionButNoBasis} 人判断对但没说清依据（${pct(directionButNoBasis, stats.directionCorrect)}）`}
+          hint={`其中 ${directionButNoBasis} 人对但没说清依据`}
         />
       </div>
 

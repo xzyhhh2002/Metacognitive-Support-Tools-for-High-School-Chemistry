@@ -26,8 +26,20 @@ export const BRANCH_LABEL: Record<ReviewBranch, string> = {
   'reason-error': '分支 A · 记住了答案，理由对不上',
   'condition-missed': '分支 B · 概念清楚，原题漏读条件',
   clear: '分支 C · 判断和理由都成立',
-  unclear: '分支 D · 记不清当时的想法',
+  unclear: '分支 D · 按你的原话接着问',
 };
+
+/** 学生主动选了「记不清」时才用这句；规则分不出来时不能用它 */
+export const UNSure_LABEL = '分支 D · 你当时记不清';
+
+/**
+ * 规则能否把这段话归类。
+ * 注意：不能只看 classifyBranch 的返回值——它把“学生选了记不清”和“规则分不出来”
+ * 都归到 unclear。这里单独判断，避免系统把自己的无能说成学生记不清。
+ */
+export function isUnclassified(recall: ReviewRecall): boolean {
+  return !recall.basisUnknown && recall.basis.trim().length >= 4 && classifyBranch(recall) === 'unclear';
+}
 
 /** 同一套“自报漏读条件”的判定：师生两侧、模拟数据都用它 */
 export function missedCondition(basis: string): boolean {
@@ -45,10 +57,30 @@ export function classifyBranch(recall: ReviewRecall): ReviewBranch {
   return 'unclear';
 }
 
-/** 预设追问：每个分支最多 3 问，每问只有一个问号；按题型生成 */
-export function probesFor(topic: ReviewTopic, branch: ReviewBranch, profile: SubjectProfile): string[] {
+/**
+ * 预设追问：每个分支最多 3 问，每问只有一个问号；按题型与本题物质生成。
+ *
+ * basis 是学生原话：当规则分不出类别（unclear 且学生没选“记不清”）时，
+ * 追问必须先复述他的原话再往下问，不能装作他“记不清”。
+ */
+export function probesFor(
+  topic: ReviewTopic,
+  branch: ReviewBranch,
+  profile: SubjectProfile,
+  basis = '',
+): string[] {
   const noun = subjectNoun(profile);
   const pair = subjectPair(profile);
+  const quote = basis.trim();
+  const hasQuote = quote.length >= 4;
+
+  // 规则未能分类：承接原话，问“这一步和题目条件怎么对上”
+  if (branch === 'unclear' && hasQuote) {
+    return [
+      `你说“${quote.slice(0, 40)}”。这一步和题目给的条件是怎么对上的？`,
+      '按你刚才的说法，最后应该得出什么结论？',
+    ];
+  }
 
   if (topic === 'dilution') {
     return branch === 'unclear'
@@ -138,8 +170,13 @@ const CLOSING: Record<ReviewBranch, string> = {
   unclear: '没关系，记不清本身也是一种信息。先把它放在这里。',
 };
 
-export function probeCount(topic: ReviewTopic, branch: ReviewBranch, profile: SubjectProfile): number {
-  return probesFor(topic, branch, profile).length;
+export function probeCount(
+  topic: ReviewTopic,
+  branch: ReviewBranch,
+  profile: SubjectProfile,
+  basis = '',
+): number {
+  return probesFor(topic, branch, profile, basis).length;
 }
 
 /** 第 index 条追问（0 起）；越界时返回收束语 */
@@ -148,8 +185,9 @@ export function probeAt(
   branch: ReviewBranch,
   profile: SubjectProfile,
   index: number,
+  basis = '',
 ): { text: string; closing: boolean } {
-  const list = probesFor(topic, branch, profile);
+  const list = probesFor(topic, branch, profile, basis);
   if (index < list.length) return { text: list[index], closing: false };
   return { text: CLOSING[branch], closing: true };
 }

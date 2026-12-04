@@ -4,16 +4,18 @@ import {
   BRANCH_LABEL,
   CAUSE_LABEL,
   DIAGNOSIS_LABEL,
+  UNSure_LABEL,
   classifyBranch,
   directionCorrect,
   explainsCondition,
   explainsConcentration,
+  isUnclassified,
   probeAt,
   resolveCause,
 } from '../ai/review';
-import { getQuestion, getUnit } from '../data';
-import { REVIEW_CASE_ID, REVIEW_KEY_KCS, REVIEW_SOURCE_ID, REVIEW_STEPS } from '../data/review';
-import { stepLabel, stepsFor } from '../ai/subject';
+import { getQuestion } from '../data';
+import { REVIEW_CASE_ID, REVIEW_SOURCE_ID } from '../data/review';
+import { kcsFor, stepLabel, stepsFor } from '../ai/subject';
 import { pickPractice, topicHasPractice } from '../data/practice';
 import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
@@ -49,9 +51,6 @@ function defaultSubject(): ReviewSubject {
 }
 
 export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => void; bankId?: string }) {
-  const unit = useMemo(() => getUnit('equilibrium'), []);
-  const kcs = unit?.kcs ?? [];
-
   const [record, setRecord] = useState<ReviewRecord>(() => {
     // 从题库题号直接进入（#/review/bank/<id>）：每次都开一份新的复盘
     if (bankId) {
@@ -82,6 +81,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const [hardestNote, setHardestNote] = useState(record.recall?.hardestNote ?? '');
 
   const [pickedKcs, setPickedKcs] = useState<string[]>(record.recap?.kcs ?? []);
+  const [customKcs, setCustomKcs] = useState<string[]>(record.recap?.kcsCustom ?? []);
   const [pickedSteps, setPickedSteps] = useState<string[]>(record.recap?.steps ?? []);
   const [input, setInput] = useState('');
 
@@ -101,6 +101,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const practiceResult = record.practice;
   const branch = dialogue?.branch ?? (recall ? classifyBranch(recall) : null);
   const profile = useMemo(() => analyzeSubject(subject), [subject]);
+  const topicKcs = useMemo(() => kcsFor(profile.topic), [profile.topic]);
   const cause: ReviewCause | null = record.diagnosis
     ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
     : null;
@@ -138,11 +139,11 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
     const next: ReviewRecord = {
       ...record,
       stage: 'dialogue',
-      recap: { kcs: pickedKcs, steps: pickedSteps, savedAt: nowIso() },
+      recap: { kcs: pickedKcs, kcsCustom: customKcs, steps: pickedSteps, savedAt: nowIso() },
     };
     if (!record.dialogue && record.recall) {
       const b = classifyBranch(record.recall);
-      const first = probeAt(profile.topic, b, profile, 0);
+      const first = probeAt(profile.topic, b, profile, 0, record.recall.basis);
       next.dialogue = {
         branch: b,
         turns: [{ role: 'ai', text: first.text, at: nowIso(), branch: b, kind: 'opening' }],
@@ -156,7 +157,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const send = (raw: string) => {
     if (!dialogue || dialogue.finishedAt || !raw.trim()) return;
     const answers = dialogue.answers + 1;
-    const next = probeAt(profile.topic, dialogue.branch, profile, answers);
+    const next = probeAt(profile.topic, dialogue.branch, profile, answers, recall?.basis ?? '');
     persist({
       ...record,
       dialogue: {
@@ -487,12 +488,14 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           {record.stage === 'recap' && (
             <Card className="p-5">
               <h3 className="text-sm font-semibold text-ink-800">核对：这道题涉及哪些知识点和步骤</h3>
-              <p className="mt-1 text-xs text-ink-500">只做核对，不判对错。</p>
+              <p className="mt-1 text-xs text-ink-500">
+                知识点按这道题生成，不判对错。没有合适的可以自己补，或者直接跳过。
+              </p>
 
               <div className="mt-4">
                 <div className="label mb-2">知识点</div>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {kcs.map((k) => {
+                  {topicKcs.map((k) => {
                     const on = pickedKcs.includes(k.id);
                     return (
                       <button
@@ -506,22 +509,58 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                           on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                         )}
                       >
-                        <span className="flex items-center gap-2">
-                          <span className={cn('grid h-4 w-4 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
+                        <span className="flex items-center gap-2 font-medium">
+                          <span className={cn('grid h-4 w-4 shrink-0 place-items-center rounded border', on ? 'border-brand-500 bg-brand-500 text-white' : 'border-line')}>
                             {on && <IconCheck className="h-2.5 w-2.5" strokeWidth={4} />}
                           </span>
                           {k.name}
                         </span>
+                        {k.summary && <span className="mt-1 block pl-6 text-[11px] leading-relaxed text-ink-500">{k.summary}</span>}
                       </button>
                     );
                   })}
                 </div>
-                {pickedKcs.length > 0 && (
-                  <p className="mt-2 text-[11px] text-ink-500">
-                    本案例的主要考点是「
-                    {REVIEW_KEY_KCS.map((id) => kcs.find((k) => k.id === id)?.name).filter(Boolean).join('」「')}
-                    」。
+
+                {topicKcs.length === 0 && (
+                  <p className="rounded-xl bg-mist px-3 py-2 text-[11.5px] text-ink-600">
+                    题库里还没有这道题对应的知识点——你可以在下面自己写，也可以直接跳过这一步。
                   </p>
+                )}
+
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <input
+                    data-role="kc-custom-input"
+                    placeholder="自己补充一个知识点（按回车加入）"
+                    onKeyDown={(e) => {
+                      if (e.key !== 'Enter') return;
+                      const v = (e.target as HTMLInputElement).value.trim();
+                      if (!v) return;
+                      setCustomKcs((prev) => [...prev, v]);
+                      (e.target as HTMLInputElement).value = '';
+                    }}
+                    className="h-9 min-w-[12rem] flex-1 rounded-xl border border-line bg-white px-3 text-[12px]"
+                  />
+                  <span className="text-[11px] text-ink-400">按回车加入</span>
+                </div>
+                {customKcs.length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {customKcs.map((k, i) => (
+                      <span key={`${k}-${i}`} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs text-brand-800">
+                        {k}
+                        <button
+                          type="button"
+                          onClick={() => setCustomKcs((prev) => prev.filter((_, j) => j !== i))}
+                          className="text-brand-600 hover:text-brand-800"
+                          aria-label={`删除知识点 ${k}`}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+                {pickedKcs.length === 0 && customKcs.length === 0 && (
+                  <p className="mt-2 text-[11px] text-ink-500">不选也可以继续——这一步只是帮你看清考什么。</p>
                 )}
               </div>
 
@@ -565,9 +604,13 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           {record.stage === 'dialogue' && dialogue && (
             <Card className="p-5">
               <Callout tone="info" title="预设分支" icon={<IconChat className="h-4 w-4" />} className="mb-4">
-                {BRANCH_LABEL[dialogue.branch]}
+                <span data-role="branch-label">
+                  {dialogue.branch === 'unclear' && recall?.basisUnknown ? UNSure_LABEL : BRANCH_LABEL[dialogue.branch]}
+                </span>
                 <span className="mt-1 block text-[11px] text-ink-500">
-                  演示模式按你写的原话匹配追问，不是实时模型；每条只问一个问题，不给答案。
+                  {dialogue.branch === 'unclear' && recall && isUnclassified(recall)
+                    ? '规则没能把你的话归类，所以下面先按你的原话接着问——你写的内容会原样保留。'
+                    : '演示模式按你写的原话匹配追问，不是实时模型；每条只问一个问题，不给答案。'}
                 </span>
               </Callout>
 

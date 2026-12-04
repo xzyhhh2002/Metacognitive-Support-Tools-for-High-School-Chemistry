@@ -208,6 +208,54 @@ export function stepsFor(topic: ReviewTopic): StepOption[] {
   return STEPS_BY_TOPIC[topic] ?? GENERIC_STEPS;
 }
 
+/* ------------------------------------------------------------------ */
+/* 知识点：必须和当前题目同源，不能拿化学平衡的清单去套稀释题            */
+/* ------------------------------------------------------------------ */
+
+export interface KcOption {
+  id: string;
+  name: string;
+  summary: string;
+}
+
+const KC_BY_TOPIC: Record<ReviewTopic, KcOption[]> = {
+  'inert-v': [
+    { id: 'eq-shift', name: '浓度对平衡的影响', summary: '判断依据是各组分浓度，不是总压强' },
+    { id: 'eq-rate-vs-shift', name: '速率变化与平衡移动的区分', summary: '恒容充惰性气体：速率不变、平衡不移动' },
+  ],
+  'inert-p': [
+    { id: 'eq-shift', name: '压强对平衡的影响', summary: '恒压充惰性气体相当于减压' },
+    { id: 'eq-rate-vs-shift', name: '速率变化与平衡移动的区分', summary: '先看体积与浓度，再谈移动' },
+  ],
+  volume: [
+    { id: 'eq-shift', name: '压强（体积）对平衡的影响', summary: '体积改变 → 浓度改变 → 平衡移动' },
+    { id: 'eq-qk', name: '浓度商 Q 与平衡常数 K', summary: '比较 Q 与 K 判断移动方向' },
+  ],
+  temperature: [
+    { id: 'eq-shift', name: '温度对平衡的影响', summary: '升温向吸热方向移动' },
+    { id: 'eq-k-meaning', name: '平衡常数与温度的关系', summary: 'K 只随温度改变' },
+  ],
+  qk: [
+    { id: 'eq-qk', name: '浓度商 Q 与平衡常数 K', summary: 'Q<K 正向，Q>K 逆向' },
+    { id: 'eq-kcalc', name: '平衡常数的计算', summary: '按平衡浓度代入表达式' },
+  ],
+  dilution: [
+    { id: 'c-molar', name: '物质的量浓度', summary: 'c = n / V，单位 mol·L⁻¹' },
+    { id: 'c-dilution', name: '溶液稀释规律', summary: '稀释前后溶质的物质的量不变：c₁V₁ = c₂V₂' },
+    { id: 'c-unit', name: '体积单位换算', summary: 'mL 与 L 相差 1000 倍' },
+  ],
+  unknown: [],
+};
+
+export function kcsFor(topic: ReviewTopic): KcOption[] {
+  return KC_BY_TOPIC[topic] ?? [];
+}
+
+/** 化学平衡类题目才用单元题库里的知识点，其他题型不混用 */
+export function isEquilibriumTopic(topic: ReviewTopic): boolean {
+  return topic === 'inert-v' || topic === 'inert-p' || topic === 'volume' || topic === 'temperature' || topic === 'qk';
+}
+
 /** 把存下来的步骤 id 还原成可读文字（支持“自己填写”与“记不清”） */
 export function stepLabel(topic: ReviewTopic, stepId: string, note: string): string {
   if (stepId === 'unknown') return '记不清是哪一步';

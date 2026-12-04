@@ -33,6 +33,14 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
   const [flags, setFlags] = useState<string[]>([]);
   const [elapsed, setElapsed] = useState(0);
   const [error, setError] = useState('');
+  /** 第一次在本机使用识别资源；之后浏览器已缓存，不再提示“正在准备” */
+  const [firstRun, setFirstRun] = useState(() => {
+    try {
+      return !localStorage.getItem('chem-meta.ocr.ready.v1');
+    } catch {
+      return true;
+    }
+  });
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
 
@@ -52,6 +60,12 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
       setFlags(result.flags);
       setElapsed(result.elapsedMs);
       setPhase('correct');
+      try {
+        localStorage.setItem('chem-meta.ocr.ready.v1', '1');
+      } catch {
+        /* 忽略 */
+      }
+      setFirstRun(false);
     } catch (err) {
       setError(
         `本地识别没有成功（${err instanceof Error ? err.message : String(err)}）。原图已保留，你可以对着它手动补录。`,
@@ -111,7 +125,6 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
         <SectionHeading
           eyebrow="复盘一道错题"
           title="先把题目拍下来"
-          desc="识别在这台设备上完成，不联网、不花钱；识别完可以逐项改，改完才开始复盘。"
           right={
             <Button variant="ghost" size="sm" onClick={() => navigate('#/review/start')}>
               返回
@@ -172,7 +185,7 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
               <div className="flex items-center gap-3">
                 <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-500 border-t-transparent" />
                 <span className="text-sm text-brand-800">
-                  正在本机识别…首次需联网下载约 18 MB 识别模型（约 8 秒，之后走浏览器缓存，约 2 秒）
+                  {firstRun ? '首次使用，正在准备识别资源……' : '正在识别这道题……'}
                 </span>
               </div>
               <button
@@ -185,11 +198,6 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
               </button>
             </div>
           )}
-
-          <p className="mt-4 flex items-start gap-2 text-[11px] leading-relaxed text-ink-500">
-            <IconBulb className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            零付费方案：识别用浏览器内置的本地模型（已随页面下载），照片不会离开这台设备。
-          </p>
         </Card>
       )}
 
@@ -242,6 +250,10 @@ export function ReviewUploadPage({ navigate }: { navigate: (path: string) => voi
                 </Badge>
               </div>
             </div>
+
+            <p className="mb-3 rounded-xl bg-mist px-3 py-2 text-[12px] leading-relaxed text-ink-600" data-role="correction-hint">
+              请重点核对三处：<b>化学式</b>（下标、平衡箭头）、<b>数值</b>、<b>单位</b>。改完再点「确认题目」。
+            </p>
 
             {flags.length > 0 && (
               <Callout tone="warn" title="这些地方请重点核对" className="mb-3">

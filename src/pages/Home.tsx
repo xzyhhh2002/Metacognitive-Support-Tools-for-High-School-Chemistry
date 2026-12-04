@@ -48,7 +48,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
           再开始学<span className="text-brand-600">。</span>
         </h1>
         <p className="mt-3 max-w-md text-[14px] leading-relaxed text-ink-500 sm:text-[15px]">
-          AI 只提问、不给答案，差距留给你自己说清楚。
+          从你记得的一步说起，我们一起理清这道题。
         </p>
 
         {/* 主入口：复盘一道错题 */}

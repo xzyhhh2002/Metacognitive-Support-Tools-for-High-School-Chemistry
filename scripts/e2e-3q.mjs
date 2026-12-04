@@ -123,7 +123,11 @@ async function runFlow({ basis, hardest = 's3', kc = 'eq-shift', stepId = 's2', 
   await click('recall-next');
 
   await waitFor(has('recap-next'), '核对页');
-  await click(`kc-${kc}`);
+  // 知识点按题型生成，取第一个可用的，不写死 id
+  const kcRole = await ev(
+    `(document.querySelector('[data-role^="kc-"]')||{}).getAttribute ? (document.querySelector('[data-role^="kc-"]').getAttribute('data-role')) : null`,
+  );
+  if (kcRole) await click(kcRole);
   await click(`step-${pickedStep}`);
   await click('recap-next');
 

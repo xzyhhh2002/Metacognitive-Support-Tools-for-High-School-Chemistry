@@ -29,7 +29,7 @@ export interface PaperQuestion {
 export const PRESET_PAPER = {
   id: 'paper-eq-2026-autumn',
   title: '化学平衡 · 单元测验（预置试卷）',
-  subtitle: '已校对 · 共 8 题 · 用于期末演示',
+  subtitle: '共 8 题 · 用于期末演示',
   verifiedAt: '2026-12-03',
   note: '本卷为预置试卷，学生可按题号选择老师讲过的原题，进入与拍照上传相同的复盘流程。',
   questions: [
