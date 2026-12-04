@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ReviewRecord } from '../types';
-import { BRANCH_LABEL, CAUSE_LABEL, DIAGNOSIS_LABEL } from '../ai/review';
+import { CAUSE_LABEL } from '../ai/review';
 import { CLASSROOM_QUESTION, COHORT_CLASS_SIZE, COHORT_LABEL, QUESTION_STATS_AVAILABLE, cohortStats } from '../data/reviewCohort';
 import { PRESET_PAPER, paperCoverage } from '../data/paper';
 import { paperQuestion } from '../data/paper';
@@ -109,7 +109,6 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
   };
 
   const coverage = paperCoverage();
-  const directionButNoBasis = Math.max(0, stats.directionCorrect - stats.explainsBasis);
   const firstQuote = stats.quotes[0];
   const causeEntries = (Object.keys(stats.causes) as (keyof typeof stats.causes)[])
     .map((k) => ({ key: k, label: CAUSE_LABEL[k as keyof typeof CAUSE_LABEL] ?? k, value: stats.causes[k] }))
@@ -436,7 +435,9 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         <span className="chip bg-amber-50 text-amber-800" data-role="stats-chip">
           模拟班级 · 第 {no} 题 · {stats.participants} 人参与
         </span>
-        <span className="text-[11px] text-ink-500">下面四个数字都来自这份模拟数据</span>
+        <span className="chip bg-white text-ink-600" data-role="variant-chip">
+          本题变式：{stats.variantLabel}
+        </span>
         <button
           type="button"
           data-role="toggle-method"
@@ -454,8 +455,15 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           <ul className="mt-1.5 list-disc space-y-0.5 pl-4 text-[11.5px]">
             <li>参与复盘：分母＝模拟班级人数 {stats.classSize}</li>
             <li>自报漏读条件：原话含“漏读/没注意/没看清”，且提到条件或浓度；分母＝参与人数</li>
-            <li>变式中仍沿用错误推理：依据没说清题意要点；分母＝参与人数</li>
-            <li>变式判断正确：选项判断正确；分母＝参与人数</li>
+            <li>
+              选项正确：按<b>本题实际做的变式</b>判定（{stats.variantLabel}），不是一律按 A；分母＝参与人数
+            </li>
+            <li>理由与事实相反：句子明确否定了事实（如“浓度并没有增大”）；分母＝参与人数</li>
+            <li>理由依据不足：只提压强或表述含糊，没说清浓度；分母＝参与人数</li>
+            <li>
+              原题与变式沿用同一错误推理：要求<b>两侧都有证据</b>——原题只提压强且未提浓度，变式也没说到浓度；
+              分母＝参与人数
+            </li>
           </ul>
           <span className="mt-1 block text-[11px]">
             真实记录只存在各自学生的浏览器里，本页底部「本机记录」单独列出，不与模拟数据合并。
@@ -473,27 +481,37 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           hint={`未参与 ${stats.classSize - stats.participants} 人`}
         />
         <Metric
-          label="自报漏读条件"
-          value={stats.missedCondition}
+          label={`选项正确（${stats.correctChoice}）`}
+          value={stats.optionCorrect}
           total={stats.participants}
-          metricId="missed"
-          hint="分母＝参与人数"
+          metricId="option-correct"
+          hint="按本题变式的答案判定"
         />
         <Metric
-          label="仍沿用错误推理"
-          value={stats.keptWrongReason}
+          label="理由与事实相反"
+          value={stats.basisOpposite}
           total={stats.participants}
-          metricId="kept-wrong"
-          hint="分母＝参与人数"
+          metricId="basis-opposite"
+          hint="如“浓度并没有增大”"
           tone="amber"
         />
         <Metric
-          label="变式判断正确"
-          value={stats.directionCorrect}
+          label="理由依据不足"
+          value={stats.basisVague}
           total={stats.participants}
-          metricId="direction"
-          hint={`其中 ${directionButNoBasis} 人对但没说清依据`}
+          metricId="basis-vague"
+          hint="只提压强或含糊"
         />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-white px-3 py-2 text-[11.5px] text-ink-600">
+        <span>
+          理由说清：<b>{stats.basisClear}</b> / {stats.participants}
+        </span>
+        <span>
+          原题与变式沿用同一错误推理：<b data-role="same-wrong">{stats.sameWrongBoth}</b> / {stats.participants}
+          <span className="ml-1 text-ink-400">（需两侧证据）</span>
+        </span>
       </div>
 
       {/* 卡点分布 */}
@@ -574,34 +592,55 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           </p>
         ) : (
           <div className="mt-3 overflow-x-auto">
-            <table className="w-full min-w-[620px] text-left text-xs">
+            <table className="w-full min-w-[720px] text-left text-xs">
               <thead className="text-ink-500">
                 <tr className="border-b border-line">
                   <th className="py-2 font-medium">编号</th>
                   <th className="py-2 font-medium">题目来源</th>
-                  <th className="py-2 font-medium">分支</th>
-                  <th className="py-2 font-medium">自判卡点</th>
-                  <th className="py-2 font-medium">练习</th>
-                  <th className="py-2 font-medium">依据说清</th>
+                  <th className="py-2 font-medium">变式</th>
+                  <th className="py-2 font-medium">首次选项</th>
+                  <th className="py-2 font-medium">首次理由</th>
+                  <th className="py-2 font-medium">改写</th>
                 </tr>
               </thead>
               <tbody>
-                {local.map((r: ReviewRecord) => (
-                  <tr key={r.id} data-role="local-record" className="border-b border-line/60">
-                    <td className="py-2 font-mono text-[11px] text-ink-700">{r.id}</td>
-                    <td className="py-2">
-                      {r.subject?.source === 'photo'
-                        ? '拍照'
-                        : r.subject?.source === 'paper'
-                          ? `第 ${r.subject.paperNo} 题`
-                          : '题库'}
-                    </td>
-                    <td className="py-2">{r.dialogue ? BRANCH_LABEL[r.dialogue.branch].split(' · ')[0] : '—'}</td>
-                    <td className="py-2">{r.diagnosis ? DIAGNOSIS_LABEL[r.diagnosis] : '—'}</td>
-                    <td className="py-2">{r.practice?.tag ?? '无匹配'}</td>
-                    <td className="py-2">{r.variant ? (r.variant.explainsConcentration ? '是' : '否') : '—'}</td>
-                  </tr>
-                ))}
+                {local.map((r: ReviewRecord) => {
+                  // 教师端的“独立表现”取首次提交，而不是提示后的改写
+                  const first = r.practiceAttempts?.[0];
+                  const attempts = r.practiceAttempts?.length ?? 0;
+                  return (
+                    <tr key={r.id} data-role="local-record" className="border-b border-line/60">
+                      <td className="py-2 font-mono text-[11px] text-ink-700">{r.id}</td>
+                      <td className="py-2">
+                        {r.subject?.source === 'photo'
+                          ? '拍照'
+                          : r.subject?.source === 'paper'
+                            ? `第 ${r.subject.paperNo} 题`
+                            : '题库'}
+                      </td>
+                      <td className="py-2">{r.practice?.tag ?? '无匹配'}</td>
+                      <td className="py-2" data-role={`local-choice-${r.id}`}>
+                        {first ? (
+                          <span className={first.correct ? 'text-emerald-700' : 'text-rose-600'}>
+                            {first.choice} · {first.correct ? '正确' : '错误'}
+                          </span>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                      <td className="py-2" data-role={`local-basis-${r.id}`}>
+                        {first
+                          ? first.basisVerdict === 'clear'
+                            ? '说清'
+                            : first.basisVerdict === 'opposite'
+                              ? '与事实相反'
+                              : '依据不足'
+                          : '—'}
+                      </td>
+                      <td className="py-2">{attempts > 1 ? `${attempts - 1} 次` : '—'}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

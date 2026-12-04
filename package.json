@@ -9,6 +9,7 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc --noEmit && vite build",
     "build:static": "tsc --noEmit && vite build --mode static",
+    "build:test": "tsc --noEmit && vite build --mode test",
     "preview": "vite preview",
     "preview:static": "vite preview --mode static",
     "start": "node server/index.mjs",

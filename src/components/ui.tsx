@@ -52,8 +52,16 @@ export function Button({
 
 /* -------------------------------- Card -------------------------------- */
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('card', className)}>{children}</div>;
+export function Card({
+  className,
+  children,
+  ...rest
+}: { className?: string; children: ReactNode } & React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div className={cn('card', className)} {...rest}>
+      {children}
+    </div>
+  );
 }
 
 export function SectionHeading({

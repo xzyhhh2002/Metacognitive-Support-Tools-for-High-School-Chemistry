@@ -370,6 +370,18 @@ export interface ReviewVariantResult {
   submittedAt: string;
 }
 
+/** 一次练习作答。首次独立作答与“看提示后改写”分别留档，互不覆盖。 */
+export interface ReviewPracticeAttempt {
+  choice: string;
+  basis: string;
+  correct: boolean;
+  /** 理由判定：clear / opposite / vague / empty */
+  basisVerdict: 'clear' | 'opposite' | 'vague' | 'empty';
+  /** 是否为看过“再检查一步”提示之后的改写 */
+  afterHint: boolean;
+  submittedAt: string;
+}
+
 export interface ReviewRecord {
   id: string;
   createdAt: string;
@@ -385,7 +397,7 @@ export interface ReviewRecord {
   variant?: ReviewVariantResult;
   /** 学生确认后的小结（原话、卡点、练习建议） */
   summary?: { stuckStep: string; practice: string; confirmedAt: string };
-  /** 这次实际派发的练习与作答 */
+  /** 这次实际派发的练习与作答（保留最新一次，供结果页对照） */
   practice?: {
     id: string;
     tag: string;
@@ -394,6 +406,8 @@ export interface ReviewRecord {
     basis: string;
     submittedAt: string;
   };
+  /** 全部作答留档：首次独立作答 + 提示后的改写。教师端取第一条作为独立表现。 */
+  practiceAttempts?: ReviewPracticeAttempt[];
 }
 
 /** 模拟班级的一条匿名记录：只存原始文字与选项，结论由同一个规则实时算出 */

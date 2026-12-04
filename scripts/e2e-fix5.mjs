@@ -97,8 +97,9 @@ async function step(name, fn) {
 
 /** 走完一次“压缩变式”：从氩气题进入，选 A，写指定理由 */
 async function runPractice(basis) {
-  // 先回首页再进题目：同一 hash 重复导航不会重挂组件，会停在上一次的“已完成”页
+  // 清掉“当前复盘”，保证每次都是全新一份（否则会续做上一次已完成的结果）
   await goto('#/');
+  await ev(`(() => { localStorage.removeItem('chem-meta.review.current.v1'); return true })()`);
   await goto('#/review/bank/eq-c7');
   await waitFor(has('recall-choice-C'), '还原想法');
   await click('recall-choice-C');
@@ -186,18 +187,19 @@ await step('教师统计与判定规则一致（?debug=1 交叉核对）', async
     if (!q) return { error: 'no hook' };
     const stats = q.cohortStats(3);
     const rows = q.cohortRows;
-    const byRule = rows.filter((r) => !q.explainsConcentration(r.variantBasis)).length;
+    // 用同一判定函数逐条重算，和教师页的数字对照
+    const byRule = rows.filter((r) => q.judgeBasis(r.variantBasis, 'concentration').verdict === 'opposite').length;
     const negative = '压缩容器后，各反应物的浓度并没有增大';
     return {
-      statsKeptWrong: stats.keptWrongReason,
+      statsOpposite: stats.basisOpposite,
       byRule,
       negativeVerdict: q.judgeBasis(negative, 'concentration').verdict,
       clearVerdict: q.judgeBasis('各反应物浓度增大', 'concentration').verdict,
     };
   })()`);
   if (check.error) throw new Error(`调试钩子不可用：${check.error}`);
-  if (check.statsKeptWrong !== check.byRule) {
-    throw new Error(`教师统计(${check.statsKeptWrong})与学生端规则(${check.byRule})不一致`);
+  if (check.statsOpposite !== check.byRule) {
+    throw new Error(`教师统计相反数(${check.statsOpposite})与学生端规则(${check.byRule})不一致`);
   }
   if (check.negativeVerdict !== 'opposite') throw new Error(`否定句判定应为 opposite，实际 ${check.negativeVerdict}`);
   if (check.clearVerdict !== 'clear') throw new Error(`正确句判定应为 clear，实际 ${check.clearVerdict}`);

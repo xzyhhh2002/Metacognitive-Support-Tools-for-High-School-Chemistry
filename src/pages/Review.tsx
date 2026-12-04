@@ -20,7 +20,7 @@ import { kcsFor, stepLabel, stepsFor } from '../ai/subject';
 import { pickPractice, topicHasPractice } from '../data/practice';
 import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
-import { openOrCreate, setCurrentReview, startReviewWithSubject, upsertReview } from '../lib/reviewStore';
+import { getCurrentReviewId, getReview, openOrCreate, setCurrentReview, startReviewWithSubject, upsertReview } from '../lib/reviewStore';
 import { guessConditions } from '../lib/paperFile';
 import { nowIso } from '../lib/id';
 import { Badge, Button, Callout, Card, Field, SectionHeading, TextArea, cn } from '../components/ui';
@@ -53,8 +53,13 @@ function defaultSubject(): ReviewSubject {
 
 export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => void; bankId?: string }) {
   const [record, setRecord] = useState<ReviewRecord>(() => {
-    // 从题库题号直接进入（#/review/bank/<id>）：每次都开一份新的复盘
+    // 从题库题号直接进入（#/review/bank/<id>）：
+    // 同一道题若已有“当前复盘”，接着这一份（刷新后才不会丢结果）；
+    // 换题或没有记录时才新开一份。
     if (bankId) {
+      const currentId = getCurrentReviewId();
+      const current = currentId ? getReview(currentId) : undefined;
+      if (current && current.subject?.sourceId === bankId) return current;
       const q = getQuestion(bankId);
       if (q) {
         return startReviewWithSubject(REVIEW_CASE_ID, {
@@ -93,8 +98,8 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const persist = (next: ReviewRecord) => {
     setRecord(next);
     upsertReview(next);
-    // 完成后清掉“当前复盘”：下次进来按新选的题开始，而不是又回到这一份
-    if (next.stage === 'done') setCurrentReview(null);
+    // 不清“当前复盘”：刷新后仍要能看到刚完成的结果与两次作答。
+    // 换题由各选题入口重新设置 current，不受影响。
   };
 
   const recall = record.recall;
@@ -206,27 +211,36 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const submitPractice = () => {
     if (!practice || !practiceChoice || !practiceBasis.trim()) return;
     const ok = directionCorrect(practiceChoice, practice.answer);
-    const basisOk =
-      practice.basisCheck === 'concentration'
-        ? explainsConcentration(practiceBasis)
-        : explainsCondition(practiceBasis);
+    const judgement = judgeBasis(practiceBasis, practice.basisCheck);
+    const previous = record.practiceAttempts ?? [];
+    const attempt = {
+      choice: practiceChoice,
+      basis: practiceBasis.trim(),
+      correct: ok,
+      basisVerdict: judgement.verdict,
+      // 已经有作答记录时，这一次是“看过提示后的改写”
+      afterHint: previous.length > 0,
+      submittedAt: nowIso(),
+    };
     persist({
       ...record,
       stage: 'done',
+      // 结果页展示最新一次；attempts 里两条都留着，互不覆盖
       practice: {
         id: practice.id,
         tag: practice.tag,
         answer: practiceChoice,
         correct: ok,
         basis: practiceBasis.trim(),
-        submittedAt: nowIso(),
+        submittedAt: attempt.submittedAt,
       },
+      practiceAttempts: [...previous, attempt],
       variant: {
         choice: practiceChoice,
         basis: practiceBasis.trim(),
         directionCorrect: ok,
-        explainsConcentration: basisOk,
-        submittedAt: nowIso(),
+        explainsConcentration: judgement.verdict === 'clear',
+        submittedAt: attempt.submittedAt,
       },
     });
   };
@@ -943,6 +957,36 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 </Callout>
               )}
               </Card>
+
+              {(record.practiceAttempts?.length ?? 0) > 1 && (
+                <Card className="p-5" data-role="attempts-history">
+                  <h3 className="mb-1 text-sm font-semibold text-ink-800">两次作答都在这里</h3>
+                  <p className="mb-3 text-[11px] text-ink-500">
+                    第一次是独立作答，第二次是看过提示后的修改；系统不会用后一次覆盖前一次。
+                  </p>
+                  <ol className="space-y-3">
+                    {record.practiceAttempts!.map((a, i) => (
+                      <li key={`${a.submittedAt}-${i}`} className="rounded-xl border border-line bg-white p-3">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
+                          <Badge tone={a.afterHint ? 'info' : 'muted'}>
+                            {a.afterHint ? '看提示后改写' : '首次独立作答'}
+                          </Badge>
+                          <span>选项 {a.choice}</span>
+                          <Badge tone={a.correct ? 'good' : 'bad'}>{a.correct ? '选项正确' : '选项错误'}</Badge>
+                          <Badge tone={a.basisVerdict === 'clear' ? 'good' : a.basisVerdict === 'opposite' ? 'bad' : 'warn'}>
+                            {a.basisVerdict === 'clear'
+                              ? '理由说清'
+                              : a.basisVerdict === 'opposite'
+                                ? '理由与事实相反'
+                                : '理由依据不足'}
+                          </Badge>
+                        </div>
+                        <p className="mt-1.5 text-sm text-ink-800">“{a.basis}”</p>
+                      </li>
+                    ))}
+                  </ol>
+                </Card>
+              )}
 
               <Callout tone="info" title="关于证据" icon={<IconLock className="h-4 w-4" />}>
                 本次只记录这一道题的表现；单题证据不足以判断你是否掌握该知识点，系统不会据此给你贴标签。

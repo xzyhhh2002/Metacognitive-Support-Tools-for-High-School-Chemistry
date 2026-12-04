@@ -74,7 +74,8 @@ export function openOrCreate(caseId: string, fallbackSubject: ReviewSubject): Re
   const currentId = canUseStorage() ? localStorage.getItem(CURRENT_REVIEW_KEY) : null;
   if (currentId) {
     const current = loadReviews().find((r) => r.id === currentId);
-    if (current && current.stage !== 'done') return current;
+    // 已完成的也返回：刷新后应看到刚做完的结果，而不是被重置成新复盘
+    if (current) return current;
   }
   const fresh = createReview(caseId, fallbackSubject);
   setCurrentReview(fresh.id);

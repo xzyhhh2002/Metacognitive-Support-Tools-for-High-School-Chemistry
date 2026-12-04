@@ -1,15 +1,22 @@
 import { judgeBasis, explainsConcentration, explainsCondition } from '../ai/review';
 import { kcsFor, stepsFor } from '../ai/subject';
-import { cohortStats } from '../data/reviewCohort';
-import { COHORT } from '../data/reviewCohort';
+import { cohortStats, COHORT } from '../data/reviewCohort';
 
 /**
- * 仅供验收使用的调试钩子：只有 URL 带 `?debug=1` 时才挂到 window 上。
+ * 仅供验收使用的调试钩子。
  *
- * 用途：证明「学生端的结果反馈」和「教师端的统计」用的是同一套判定函数，
- * 而不是两份长得像的规则。正式使用不会暴露任何东西。
+ * 只在两种构建里存在：
+ *   1. 本地开发（`npm run dev`，import.meta.env.DEV === true）
+ *   2. 显式打开 VITE_QA_HOOKS=1 的测试构建（见 `.env.test` / `npm run build:test`）
+ * 生产构建里这段代码会被静态替换成 `if (true) return;` 并被摇树掉，
+ * 因此线上不会暴露任何内部函数。
+ *
+ * 即使存在，也必须带 `?debug=1` 才会挂载。
  */
+const QA_ENABLED = import.meta.env.DEV || import.meta.env.VITE_QA_HOOKS === '1';
+
 export function installQaHooks(): void {
+  if (!QA_ENABLED) return;
   if (typeof window === 'undefined') return;
   if (!window.location.search.includes('debug=1')) return;
   (window as unknown as Record<string, unknown>).__chemMeta = {
