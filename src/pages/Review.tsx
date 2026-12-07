@@ -506,11 +506,21 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 </Field>
               </div>
 
-              <div className="mt-5 flex justify-end">
-                <Button variant="primary" data-role="recall-next" disabled={!canSaveRecall} onClick={saveRecall}>
-                  保存这份回顾
-                  <IconArrow className="h-4 w-4" />
-                </Button>
+              {/* 主操作：手机上吸底，保证随时可点；桌面跟在表单后面 */}
+              <div className="sticky bottom-0 z-10 -mx-5 mt-5 border-t border-line bg-paper/95 px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+                <div className="flex justify-end">
+                  <Button
+                    variant="primary"
+                    size="md"
+                    data-role="recall-next"
+                    disabled={!canSaveRecall}
+                    onClick={saveRecall}
+                    className="w-full sm:w-auto"
+                  >
+                    保存这份回顾
+                    <IconArrow className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             </section>
           )}
