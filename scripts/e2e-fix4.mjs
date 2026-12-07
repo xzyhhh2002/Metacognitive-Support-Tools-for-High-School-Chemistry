@@ -187,8 +187,10 @@ await step('教师页：无副标题、短标签、口径可折叠', async () =>
   await waitFor(has('stats-chip'), '统计短标签');
   const bodyText = await body();
   if (bodyText.includes('按题号看：多少人参与')) throw new Error('副标题仍在');
-  const chip = await ev(text('stats-chip'));
-  if (!/模拟班级 · 第 \d+ 题 · \d+ 人参与/.test(chip)) throw new Error(`短标签不对：${chip}`);
+  const chip = (await ev(text('stats-chip'))).trim();
+  if (!/^模拟班级 ·\s*\d+\s*人参与$/.test(chip) && !/模拟班级 · 第 \d+ 题 · \d+ 人参与/.test(chip)) {
+    throw new Error(`短标签不对：${chip}`);
+  }
   const beforeOpen = await ev(`!!document.querySelector('[data-role="method-panel"]')`);
   if (beforeOpen) throw new Error('口径默认展开，应收起');
   await click('toggle-method');

@@ -316,73 +316,66 @@ export default function App() {
   }
 
   return (
-    <div className="flex min-h-screen flex-col bg-mist">
-      <header className="no-print sticky top-0 z-40 border-b border-line/80 bg-white/85 backdrop-blur">
-        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-3 px-4 sm:px-6">
+    <div className="flex min-h-screen flex-col bg-paper">
+      <header className="no-print sticky top-0 z-40 border-b border-line bg-paper/95 backdrop-blur">
+        <div className="mx-auto flex h-14 w-full max-w-6xl items-center gap-4 px-5 sm:px-8">
           <button
             type="button"
             onClick={() => navigate('#/')}
-            className="flex items-center gap-2.5 rounded-lg py-1 pr-1 transition-opacity hover:opacity-80"
+            className="flex items-baseline gap-2 py-1 transition-opacity hover:opacity-70"
           >
-            <span className="grid h-8 w-8 place-items-center rounded-xl bg-brand-950 text-white">
-              <IconFlask className="h-4 w-4" />
-            </span>
-            <span className="text-left leading-tight">
-              <span className="block text-[13px] font-semibold tracking-tight text-ink-900">化学元认知</span>
-              <span className="hidden text-[10px] text-ink-500 sm:block">AI 学习反思系统</span>
-            </span>
+            <IconFlask className="h-4 w-4 translate-y-0.5 text-brand-600" />
+            <span className="font-serif text-[15px] leading-none text-ink-900">化学元认知</span>
+            <span className="hidden text-[10.5px] tracking-[0.12em] text-ink-500 sm:inline">AI 学习反思系统</span>
           </button>
 
-          <nav className="ml-2 flex items-center gap-0.5 text-[12.5px] sm:ml-4 sm:gap-1">
+          <nav className="ml-auto flex items-center gap-4 text-[12.5px]">
+            {[
+              { label: '首页', hash: '#/', match: (r: Route) => r.name === 'home', role: undefined },
+              {
+                label: '复盘错题',
+                hash: '#/review/start',
+                match: (r: Route) => r.name.startsWith('review') && r.name !== 'review-teacher',
+                role: 'nav-review',
+              },
+              {
+                label: '教师入口',
+                hash: '#/review/teacher',
+                match: (r: Route) => r.name === 'review-teacher',
+                role: 'nav-teacher',
+              },
+              {
+                label: '数据与设置',
+                hash: '#/settings',
+                match: (r: Route) => r.name === 'settings',
+                role: 'nav-settings',
+              },
+            ].map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                data-role={item.role}
+                onClick={() => navigate(item.hash)}
+                className={cn(
+                  'border-b-2 pb-0.5 transition-colors',
+                  item.match(route)
+                    ? 'border-brand-600 text-brand-700'
+                    : 'border-transparent text-ink-600 hover:text-ink-900',
+                  // 手机上只留首页与教师入口，其余收进设置齿轮
+                  item.role === 'nav-review' || item.role === 'nav-settings' ? 'hidden sm:inline-block' : '',
+                )}
+              >
+                {item.label}
+              </button>
+            ))}
             <button
               type="button"
-              onClick={() => navigate('#/')}
-              className={cn(
-                'rounded-lg px-2 py-1.5 transition-colors sm:px-2.5',
-                route.name === 'home' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
-              )}
-            >
-              首页
-            </button>
-            {/* 手机上首页已提供「复盘」入口，这里只保留教师入口，避免顶栏挤成一排 */}
-            <button
-              type="button"
-              data-role="nav-review"
-              onClick={() => navigate('#/review/start')}
-              className={cn(
-                'hidden rounded-lg px-2.5 py-1.5 transition-colors sm:inline-block',
-                route.name.startsWith('review') && route.name !== 'review-teacher'
-                  ? 'bg-brand-50 text-brand-700'
-                  : 'text-ink-500 hover:text-ink-800',
-              )}
-            >
-              复盘错题
-            </button>
-            <button
-              type="button"
-              data-role="nav-teacher"
-              onClick={() => navigate('#/review/teacher')}
-              className={cn(
-                'rounded-lg px-2 py-1.5 transition-colors sm:px-2.5',
-                route.name === 'review-teacher' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
-              )}
-            >
-              教师入口
-            </button>
-            <button
-              type="button"
-              data-role="nav-settings"
               onClick={() => navigate('#/settings')}
-              className={cn(
-                'hidden rounded-lg px-2.5 py-1.5 transition-colors sm:inline-block',
-                route.name === 'settings' ? 'bg-brand-50 text-brand-700' : 'text-ink-500 hover:text-ink-800',
-              )}
+              aria-label="设置"
+              className="text-ink-500 transition-colors hover:text-brand-700"
             >
-              数据与设置
+              <IconSettings className="h-4 w-4" />
             </button>
-          </nav>
-
-          <div className="ml-auto flex items-center gap-2">
             {route.name !== 'home' && (
               <Badge
                 tone={!STATIC_DEMO && settings.aiMode === 'live' ? 'good' : 'info'}
@@ -391,31 +384,21 @@ export default function App() {
                 {!STATIC_DEMO && settings.aiMode === 'live' ? '真实 AI' : '演示模式'}
               </Badge>
             )}
-            <button
-              type="button"
-              onClick={() => navigate('#/settings')}
-              aria-label="设置"
-              className="grid h-9 w-9 place-items-center rounded-lg text-ink-500 transition-colors hover:bg-brand-50 hover:text-brand-700"
-            >
-              <IconSettings className="h-4 w-4" />
-            </button>
-          </div>
+          </nav>
         </div>
       </header>
 
       <main className="flex-1">{body}</main>
 
-      <footer className="no-print border-t border-line bg-white/60 py-6">
-        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-4 text-[11px] text-ink-500 sm:px-6">
-          <span>
-            化学元认知 · 高中化学 AI 学习反思系统 · 数据仅保存在本机浏览器
-          </span>
+      <footer className="no-print border-t border-line py-6">
+        <div className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-2 px-5 text-[11px] text-ink-500 sm:px-8">
+          <span>化学元认知 · 数据仅保存在本机浏览器</span>
           <span className="flex items-center gap-3">
             <button type="button" onClick={() => navigate('#/settings')} className="hover:text-brand-700">
               数据导出
             </button>
-            <span className="text-ink-500/40">|</span>
-            <span>v1.0 · 教学原型</span>
+            <span className="text-line">|</span>
+            <span className="num">v1.0 · 教学原型</span>
           </span>
         </div>
       </footer>

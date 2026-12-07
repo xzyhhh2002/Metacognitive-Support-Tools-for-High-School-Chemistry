@@ -98,6 +98,9 @@ const out = {};
 
 /* ------------------------- 教师端 ------------------------- */
 await T.send('Page.navigate', { url: `${BASE}#/review/teacher` });
+await waitFor(T, has('tab-paper'), '教师入口');
+await T.ev(`(() => { document.querySelector('[data-role="tab-paper"]').click(); return true })()`);
+await sleep(300);
 await waitFor(T, has('pdf-input'), '教师端 PDF 输入框');
 
 const b64 = fs.readFileSync(pdfPath).toString('base64');

@@ -345,6 +345,8 @@ await step('次入口：检查单元掌握情况可进入自评', async () => {
   await goto('#/');
   await waitFor(has('home-check-unit'), '单元训练入口');
   await click('home-check-unit');
+  await waitFor(has('home-start-unit'), '单元训练面板');
+  await click('home-start-unit');
   await sleep(1200);
   const state = await evaluate(
     `({ hash: location.hash, hasSelf: document.body.innerText.includes('自我评价'), warns: document.body.innerText.slice(0,200) })`,

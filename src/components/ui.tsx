@@ -12,19 +12,18 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'dark' | 'danger' | 'soft';
 type Size = 'sm' | 'md' | 'lg';
 
 const VARIANT: Record<Variant, string> = {
-  primary:
-    'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 shadow-[0_6px_16px_-8px_rgba(26,100,224,0.9)]',
-  secondary: 'bg-white text-ink-700 border border-line hover:border-brand-300 hover:text-brand-700',
-  ghost: 'text-ink-500 hover:bg-brand-50 hover:text-brand-700',
-  dark: 'bg-brand-950 text-white hover:bg-brand-900',
-  danger: 'bg-white text-red-600 border border-red-200 hover:bg-red-50',
-  soft: 'bg-brand-50 text-brand-700 hover:bg-brand-100',
+  primary: 'bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800',
+  secondary: 'bg-transparent text-ink-900 border border-ink-900 hover:bg-ink-900 hover:text-paper',
+  ghost: 'text-ink-600 hover:text-brand-700 hover:underline underline-offset-4',
+  dark: 'bg-ink-900 text-paper hover:bg-ink-800',
+  danger: 'bg-transparent text-red-800 border border-red-300 hover:bg-red-50',
+  soft: 'bg-brand-50 text-brand-800 hover:bg-brand-100',
 };
 
 const SIZE: Record<Size, string> = {
-  sm: 'h-9 px-3 text-sm rounded-xl gap-1.5',
-  md: 'h-11 px-4 text-sm rounded-xl gap-2',
-  lg: 'h-12 px-6 text-base rounded-xl gap-2',
+  sm: 'h-9 px-3 text-[13px] gap-1.5',
+  md: 'h-11 px-4 text-sm gap-2',
+  lg: 'h-12 px-6 text-[15px] gap-2',
 };
 
 export function Button({
@@ -38,7 +37,7 @@ export function Button({
     <button
       type="button"
       className={cn(
-        'inline-flex items-center justify-center font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-45',
+        'inline-flex items-center justify-center font-sans font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-40',
         VARIANT[variant],
         SIZE[size],
         className,
@@ -79,12 +78,10 @@ export function SectionHeading({
     <div className="mb-5 flex flex-wrap items-start justify-between gap-3">
       <div>
         {eyebrow && (
-          <div className="mb-1.5 text-xs font-medium uppercase tracking-[0.14em] text-brand-500">
-            {eyebrow}
-          </div>
+          <div className="kicker mb-2">{eyebrow}</div>
         )}
-        <h2 className="text-xl font-semibold tracking-tight text-ink-900 sm:text-[22px]">{title}</h2>
-        {desc && <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-ink-500">{desc}</p>}
+        <h2 className="font-serif text-[26px] leading-tight text-ink-900 sm:text-[30px]">{title}</h2>
+        {desc && <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-ink-500">{desc}</p>}
       </div>
       {right}
     </div>
@@ -96,18 +93,18 @@ export function SectionHeading({
 type Tone = 'good' | 'warn' | 'bad' | 'muted' | 'info';
 
 const TONE: Record<Tone, string> = {
-  good: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-  warn: 'bg-amber-50 text-amber-700 border-amber-200',
-  bad: 'bg-rose-50 text-rose-700 border-rose-200',
-  muted: 'bg-slate-50 text-slate-500 border-slate-200',
-  info: 'bg-brand-50 text-brand-700 border-brand-200',
+  good: 'bg-emerald-50 text-emerald-800 border-emerald-300',
+  warn: 'bg-amber-50 text-amber-900 border-amber-300',
+  bad: 'bg-rose-50 text-rose-800 border-rose-300',
+  muted: 'bg-transparent text-ink-500 border-line',
+  info: 'bg-brand-50 text-brand-800 border-brand-200',
 };
 
 export function Badge({ tone = 'muted', children, className }: { tone?: Tone; children: ReactNode; className?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1 border px-2 py-0.5 font-sans text-[11.5px] font-medium whitespace-nowrap',
         TONE[tone],
         className,
       )}
@@ -142,7 +139,7 @@ export function Callout({
           ? 'bg-emerald-50/70 border-emerald-200/80'
           : 'bg-brand-50/70 border-brand-200/70';
   return (
-    <div className={cn('rounded-xl border px-4 py-3 text-sm leading-relaxed', bg, className)} {...rest}>
+    <div className={cn('border-l-2 px-4 py-3 text-[13.5px] leading-relaxed', bg, className)} {...rest}>
       {(title || icon) && (
         <div className="mb-1 flex items-center gap-2 font-medium text-ink-800">
           {icon}
@@ -193,8 +190,8 @@ export function TextArea({
   return (
     <textarea
       className={cn(
-        'w-full resize-y rounded-xl border border-line bg-white px-3.5 py-3 text-sm leading-relaxed text-ink-800 placeholder:text-ink-500/60',
-        'transition-colors focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100',
+        'w-full resize-y border border-line bg-[#FCFAF5] px-3.5 py-3 font-serif text-[15px] leading-relaxed text-ink-900 placeholder:font-sans placeholder:text-[13px] placeholder:text-ink-400',
+        'transition-colors focus:border-brand-600 focus:outline-none',
         className,
       )}
       {...rest}
@@ -229,7 +226,7 @@ export function Modal({
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-brand-950/30 p-0 backdrop-blur-[2px] sm:items-center sm:p-6">
-      <div className="w-full max-w-lg animate-fade-up rounded-t-2xl bg-white p-6 shadow-lift sm:rounded-2xl">
+      <div className="w-full max-w-lg animate-fade-up border border-line bg-[#FCFAF5] p-6">
         <h3 className="text-lg font-semibold text-ink-900">{title}</h3>
         <div className="mt-3 text-sm leading-relaxed text-ink-600">{children}</div>
         <div className="mt-6 flex justify-end gap-2">{footer}</div>

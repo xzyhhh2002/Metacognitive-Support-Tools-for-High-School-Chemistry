@@ -4,46 +4,61 @@ export default {
   theme: {
     extend: {
       colors: {
+        // 品牌色：砖红。用于主按钮与当前选中项
         brand: {
-          50: '#eef6ff',
-          100: '#d9ebff',
-          200: '#bcdcff',
-          300: '#8ec5ff',
-          400: '#59a4ff',
-          500: '#2f83f7',
-          600: '#1a64e0',
-          700: '#164fb4',
-          800: '#16418f',
-          900: '#173a72',
-          950: '#0f2450',
+          50: '#F7EEEA',
+          100: '#EFDCD5',
+          200: '#E0C2B7',
+          300: '#CB9E8E',
+          400: '#AB6E5A',
+          500: '#9E5240',
+          600: '#913F2D',
+          700: '#7A3425',
+          800: '#632A1E',
+          900: '#4E2118',
+          950: '#2E130D',
         },
+        // 文字：墨黑 → 深灰褐 → 更浅的辅助灰
         ink: {
-          500: '#4a5a72',
-          600: '#374559',
-          700: '#273447',
-          800: '#1b2637',
-          900: '#121b28',
+          300: '#A39C8E',
+          400: '#8A8376',
+          500: '#625D53',
+          600: '#4E4940',
+          700: '#3B372F',
+          800: '#2E2A24',
+          900: '#24251F',
         },
-        mist: '#f4f8fd',
-        line: '#e2ebf6',
+        // 页面底色：暖纸白
+        paper: '#FAF7F0',
+        // 细分隔线
+        line: '#D6CDBD',
+        // 极浅的填充（表格斑马、引用底）
+        mist: '#F3EEE3',
       },
       fontFamily: {
+        // 标题、题干、学生原话
+        serif: [
+          '"Source Han Serif SC"',
+          '"Noto Serif SC"',
+          '"Songti SC"',
+          '"SimSun"',
+          'Georgia',
+          'serif',
+        ],
+        // 导航、题号、输入框、按钮、统计数字
         sans: [
-          '"Inter"',
-          '"Noto Sans SC"',
+          '-apple-system',
+          'system-ui',
           '"PingFang SC"',
           '"Microsoft YaHei"',
-          'system-ui',
-          '-apple-system',
+          '"Noto Sans SC"',
           'sans-serif',
         ],
       },
       boxShadow: {
-        card: '0 1px 2px rgba(15, 36, 80, 0.04), 0 8px 24px -12px rgba(15, 36, 80, 0.16)',
-        lift: '0 2px 4px rgba(15, 36, 80, 0.05), 0 18px 40px -16px rgba(15, 36, 80, 0.22)',
-      },
-      borderRadius: {
-        xl2: '1.25rem',
+        // 瑞士网格：靠细线与留白分区，不用投影
+        card: 'none',
+        lift: 'none',
       },
       keyframes: {
         'fade-up': {

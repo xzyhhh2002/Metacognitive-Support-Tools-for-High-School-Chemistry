@@ -270,44 +270,53 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
       </div>
 
       {!canShowFlow && (
-        <Card className="p-5">
+        <section className="border-t border-line pt-6">
           <p className="text-sm text-ink-700">还没有选复盘对象。</p>
           <Button variant="primary" className="mt-3" onClick={() => navigate('#/review/start')}>
             去选一道错题
           </Button>
-        </Card>
+        </section>
       )}
 
       {canShowFlow && (
         <>
-          <ol className="mb-5 flex flex-wrap items-center gap-2 text-xs">
-            {STAGE_LABEL.map((label, i) => {
-              const active = stageIndex(record.stage) === i;
-              const done = stageIndex(record.stage) > i;
-              return (
-                <li
-                  key={label}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border px-3 py-1',
-                    active
-                      ? 'border-brand-400 bg-brand-50 text-brand-700'
-                      : done
-                        ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                        : 'border-line bg-white text-ink-500',
-                  )}
-                >
-                  <span className="font-medium">{i + 1}</span>
-                  {label}
-                  {done && <IconCheck className="h-3 w-3" strokeWidth={3} />}
-                </li>
-              );
-            })}
-          </ol>
+          {/* 进度：桌面显示五段，窄屏压成一行 */}
+          <div className="mb-6 flex items-center justify-between gap-4 border-b border-line pb-3">
+            <ol className="hidden flex-wrap items-center gap-x-5 gap-y-1 text-[12px] sm:flex">
+              {STAGE_LABEL.map((label, i) => {
+                const active = stageIndex(record.stage) === i;
+                const done = stageIndex(record.stage) > i;
+                return (
+                  <li
+                    key={label}
+                    className={cn(
+                      'flex items-baseline gap-1.5',
+                      active ? 'text-brand-700' : done ? 'text-ink-500' : 'text-ink-400',
+                    )}
+                  >
+                    <span className="num text-[11px]">{i + 1}</span>
+                    <span className={cn(active && 'font-medium')}>{label}</span>
+                    {done && <IconCheck className="h-3 w-3" strokeWidth={3} />}
+                  </li>
+                );
+              })}
+            </ol>
+            <span className="text-[12px] text-ink-500 sm:hidden" data-role="step-indicator">
+              第 {stageIndex(record.stage) + 1}/5 步 · {STAGE_LABEL[stageIndex(record.stage)]}
+            </span>
+            <button
+              type="button"
+              onClick={() => navigate('#/review/start')}
+              className="text-[12px] text-ink-500 underline underline-offset-4 hover:text-brand-700"
+            >
+              换一道题
+            </button>
+          </div>
 
-          {/* 原题 */}
-          <Card className="mb-4 p-5">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-ink-800">原题</h3>
+          {/* 原题：书页排版 */}
+          <section className="mb-8">
+            <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h2 className="kicker">原题</h2>
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="muted">
                   {subject.source === 'photo'
@@ -322,10 +331,14 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </Badge>
                 )}
                 {subject.imageDataUrl && (
-                  <Button variant="ghost" size="sm" data-role="toggle-image" onClick={() => setShowImage((v) => !v)}>
-                    <IconCamera className="h-4 w-4" />
+                  <button
+                    type="button"
+                    data-role="toggle-image"
+                    onClick={() => setShowImage((v) => !v)}
+                    className="text-[12px] text-brand-700 underline underline-offset-4 hover:text-brand-800"
+                  >
                     {showImage ? '收起原图' : '看原图'}
-                  </Button>
+                  </button>
                 )}
               </div>
             </div>
@@ -334,10 +347,10 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 src={subject.imageDataUrl}
                 alt="错题原图"
                 data-role="subject-image"
-                className="mb-3 max-h-64 w-full rounded-xl border border-line object-contain"
+                className="mb-4 max-h-64 w-full border border-line object-contain"
               />
             )}
-            <p className="text-[15px] leading-relaxed text-ink-800" data-role="review-stem">
+            <p className="book" data-role="review-stem">
               {subject.stem}
             </p>
             {subject.options.length > 0 && (
@@ -353,17 +366,17 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
             {subject.conditions.length > 0 && (
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {subject.conditions.map((c) => (
-                  <span key={c} className="rounded-full bg-mist px-2.5 py-0.5 text-[11px] text-ink-600">
+                  <span key={c} className="bg-mist px-2 py-0.5 font-sans text-[11px] text-ink-600">
                     {c}
                   </span>
                 ))}
               </div>
             )}
-          </Card>
+          </section>
 
           {/* 一、还原想法 */}
           {record.stage === 'recall' && (
-            <Card className="p-5">
+            <section className="border-t border-line pt-6">
               <Field
                 label={hasOptions ? '① 我当时选的是' : '① 我当时写的是'}
                 hint={
@@ -383,7 +396,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         setChoiceUnknown(false);
                       }}
                       className={cn(
-                        'rounded-xl border px-4 py-2 text-sm transition-colors',
+                        'border px-4 py-2 font-sans text-sm transition-colors',
                         !choiceUnknown && choice === o.key
                           ? 'border-brand-400 bg-brand-50 text-brand-700'
                           : 'border-line bg-white text-ink-700 hover:border-brand-200',
@@ -400,7 +413,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       setChoiceUnknown(true);
                     }}
                     className={cn(
-                      'rounded-xl border px-4 py-2 text-sm transition-colors',
+                      'border px-4 py-2 font-sans text-sm transition-colors',
                       choiceUnknown ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                     )}
                   >
@@ -416,7 +429,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       disabled={choiceUnknown}
                       onChange={(e) => setAnswerText(e.target.value)}
                       placeholder="例如：0.1 mol/L，或 c₁V₁ = c₂V₂ 代入后的算式"
-                      className="h-11 w-full rounded-xl border border-line bg-white px-3.5 text-sm text-ink-800 placeholder:text-ink-500/60 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-mist"
+                      className="h-11 w-full border border-line bg-[#FCFAF5] px-3.5 font-serif text-[15px] text-ink-900 placeholder:font-sans placeholder:text-[13px] placeholder:text-ink-400 focus:border-brand-600 focus:outline-none disabled:bg-mist"
                     />
                     <p className="mt-1.5 text-[11px] text-ink-500">
                       本题没有选项，直接写你当时得到的答案或列式即可；后面会原样保留。
@@ -467,7 +480,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       setHardestUnknown(v === 'unknown');
                       setHardest(v);
                     }}
-                    className="h-10 w-full rounded-xl border border-line bg-white px-3 text-sm text-ink-800 focus:border-brand-400 focus:outline-none focus:ring-4 focus:ring-brand-100"
+                    className="h-10 w-full border border-line bg-[#FCFAF5] px-3 font-sans text-[13.5px] text-ink-900 focus:border-brand-600 focus:outline-none"
                   >
                     <option value="">请选择</option>
                     {stepsFor(profile.topic).map((s) => (
@@ -499,12 +512,12 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   <IconArrow className="h-4 w-4" />
                 </Button>
               </div>
-            </Card>
+            </section>
           )}
 
           {/* 二、核对考点 */}
           {record.stage === 'recap' && (
-            <Card className="p-5">
+            <section className="border-t border-line pt-6">
               <h3 className="text-sm font-semibold text-ink-800">核对：这道题涉及哪些知识点和步骤</h3>
               <p className="mt-1 text-xs text-ink-500">
                 知识点按这道题生成，不判对错。没有合适的可以自己补，或者直接跳过。
@@ -523,7 +536,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         aria-pressed={on}
                         onClick={() => setPickedKcs((prev) => (on ? prev.filter((x) => x !== k.id) : [...prev, k.id]))}
                         className={cn(
-                          'rounded-xl border px-3 py-2.5 text-left text-sm transition-colors',
+                          'border px-3 py-2.5 text-left transition-colors',
                           on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                         )}
                       >
@@ -540,7 +553,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 </div>
 
                 {topicKcs.length === 0 && (
-                  <p className="rounded-xl bg-mist px-3 py-2 text-[11.5px] text-ink-600">
+                  <p className="bg-mist px-3 py-2 font-sans text-[11.5px] text-ink-600">
                     题库里还没有这道题对应的知识点——你可以在下面自己写，也可以直接跳过这一步。
                   </p>
                 )}
@@ -556,14 +569,14 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       setCustomKcs((prev) => [...prev, v]);
                       (e.target as HTMLInputElement).value = '';
                     }}
-                    className="h-9 min-w-[12rem] flex-1 rounded-xl border border-line bg-white px-3 text-[12px]"
+                    className="h-9 min-w-[12rem] flex-1 border border-line bg-[#FCFAF5] px-3 font-sans text-[12px]"
                   />
                   <span className="text-[11px] text-ink-400">按回车加入</span>
                 </div>
                 {customKcs.length > 0 && (
                   <div className="mt-2 flex flex-wrap gap-2">
                     {customKcs.map((k, i) => (
-                      <span key={`${k}-${i}`} className="inline-flex items-center gap-1 rounded-full border border-brand-200 bg-brand-50 px-3 py-1 text-xs text-brand-800">
+                      <span key={`${k}-${i}`} className="inline-flex items-center gap-1 border border-brand-200 bg-brand-50 px-2.5 py-1 font-sans text-[12px] text-brand-800">
                         {k}
                         <button
                           type="button"
@@ -595,7 +608,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         aria-pressed={on}
                         onClick={() => setPickedSteps((prev) => (on ? prev.filter((x) => x !== s.id) : [...prev, s.id]))}
                         className={cn(
-                          'flex w-full items-center gap-2 rounded-xl border px-3 py-2 text-left text-sm transition-colors',
+                          'flex w-full items-center gap-2 border px-3 py-2 text-left font-serif text-[14.5px] transition-colors',
                           on ? 'border-brand-400 bg-brand-50/70 text-brand-800' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                         )}
                       >
@@ -615,12 +628,12 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   <IconArrow className="h-4 w-4" />
                 </Button>
               </div>
-            </Card>
+            </section>
           )}
 
           {/* 三、追问 */}
           {record.stage === 'dialogue' && dialogue && (
-            <Card className="p-5">
+            <section className="border-t border-line pt-6">
               <Callout tone="info" title="预设分支" icon={<IconChat className="h-4 w-4" />} className="mb-4">
                 <span data-role="branch-label">
                   {dialogue.branch === 'unclear' && recall?.basisUnknown ? UNSure_LABEL : BRANCH_LABEL[dialogue.branch]}
@@ -638,7 +651,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     <div
                       data-role={t.role === 'student' ? 'student-turn' : 'ai-turn'}
                       className={cn(
-                        'max-w-[85%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed',
+                        'max-w-[85%] px-4 py-2.5 font-serif text-[15px] leading-[1.85]',
                         t.role === 'student' ? 'bg-brand-500 text-white' : 'border border-line bg-white text-ink-800',
                       )}
                     >
@@ -693,13 +706,13 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </button>
                 </div>
               )}
-            </Card>
+            </section>
           )}
 
           {/* 四、小结 + 练习匹配 */}
           {record.stage === 'summary' && recall && record.diagnosis && cause && (
             <div className="space-y-4">
-              <Card className="p-5">
+              <section className="border-t border-line pt-6">
                 <h3 className="mb-3 flex items-center gap-2 text-sm font-semibold text-ink-800">
                   <IconTarget className="h-4 w-4 text-brand-600" />
                   复盘小结
@@ -717,7 +730,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </div>
                   <div>
                     <dt className="text-[11px] text-ink-500">我的原话</dt>
-                    <dd className="mt-1 rounded-xl bg-mist px-3 py-2 text-ink-800" data-role="summary-basis">
+                    <dd className="mt-1 bg-mist px-3 py-2 font-serif text-[15px] text-ink-900" data-role="summary-basis">
                       {recall.basisUnknown ? '（当时选了“记不清”）' : recall.basis}
                     </dd>
                   </div>
@@ -735,7 +748,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </div>
                   <div>
                     <dt className="text-[11px] text-ink-500">下一条练习</dt>
-                    <dd className="mt-1 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2 text-brand-800" data-role="summary-practice">
+                    <dd className="mt-1 border-l-2 border-brand-600 bg-brand-50 px-3 py-2 font-serif text-[14.5px] text-brand-900" data-role="summary-practice">
                       {practice ? `${practice.tag}：${practice.reason}` : '暂无可匹配的练习'}
                     </dd>
                   </div>
@@ -743,7 +756,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 <p className="mt-3 text-[11px] text-ink-500">
                   练习方向由你的判断与原话共同决定；不满意可以回上一步改。
                 </p>
-              </Card>
+              </section>
 
               <div className="flex flex-wrap justify-between gap-2">
                 <Button variant="ghost" onClick={() => persist({ ...record, stage: 'dialogue' })}>
@@ -763,7 +776,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
           {/* 五、同类练习 */}
           {record.stage === 'variant' && (
-            <Card className="p-5">
+            <section className="border-t border-line pt-6">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-ink-800">同类练习 · 不给提示</h3>
                 <div className="flex items-center gap-2">
@@ -788,19 +801,19 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         src={subject.imageDataUrl}
                         alt="错题原图"
                         data-role="no-practice-image"
-                        className="max-h-56 w-full rounded-xl border border-line object-contain"
+                        className="max-h-56 w-full border border-line object-contain"
                       />
                     </div>
                   )}
 
-                  <div className="mb-3 rounded-xl bg-mist px-3 py-2">
+                  <div className="mb-3 border-l-2 border-brand-600 bg-mist px-3 py-2">
                     <div className="text-[11px] text-ink-500">你的原话（未改写）</div>
                     <p className="mt-1 text-sm text-ink-800" data-role="no-practice-basis">
                       {recall?.basisUnknown ? '（当时选了“记不清”）' : recall?.basis}
                     </p>
                   </div>
 
-                  <div className="rounded-xl border border-brand-200 bg-brand-50/50 px-4 py-3">
+                  <div className="border-l-2 border-brand-600 bg-brand-50 px-4 py-3">
                     <div className="text-[12px] font-medium text-ink-800">通用复盘：三个可以自己问的问题</div>
                     <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-[12.5px] leading-relaxed text-ink-700">
                       <li>这道题当时考的是哪一条公式或规律，我能不看答案说出来吗？</li>
@@ -825,7 +838,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         aria-pressed={practiceChoice === o.key}
                         onClick={() => setPracticeChoice(o.key)}
                         className={cn(
-                          'rounded-xl border px-3 py-2 text-sm transition-colors',
+                          'border px-3 py-2 font-sans text-[13.5px] transition-colors',
                           practiceChoice === o.key ? 'border-brand-400 bg-brand-50 text-brand-700' : 'border-line bg-white text-ink-700 hover:border-brand-200',
                         )}
                       >
@@ -869,16 +882,16 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   继续，查看本次复盘
                 </Button>
               )}
-            </Card>
+            </section>
           )}
 
           {/* 完成 */}
           {record.stage === 'done' && recall && (
             <div className="space-y-4">
-              <Card className="p-5">
+              <section className="border-t border-line pt-6">
                 <h3 className="mb-3 text-sm font-semibold text-ink-800">原题理由 vs 练习理由</h3>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="rounded-xl border border-line bg-white p-3">
+                  <div className="border border-line bg-[#FCFAF5] p-3">
                     <div className="text-[11px] text-ink-500">
                       原题你当时的{hasOptions ? '选项与理由' : '答案与理由'}
                     </div>
@@ -891,7 +904,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       {recall.basisUnknown ? '（记不清）' : recall.basis}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-line bg-white p-3">
+                  <div className="border border-line bg-[#FCFAF5] p-3">
                     <div className="text-[11px] text-ink-500">
                       练习（{practice?.tag ?? '暂无匹配'}）你的理由
                     </div>
@@ -956,17 +969,17 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   这与题目是否超出题库覆盖有关。原图、原话、追问、错因与通用复盘都已完整保存，随时可以导出。
                 </Callout>
               )}
-              </Card>
+              </section>
 
               {(record.practiceAttempts?.length ?? 0) > 1 && (
-                <Card className="p-5" data-role="attempts-history">
+                <section className="border-t border-line pt-6" data-role="attempts-history">
                   <h3 className="mb-1 text-sm font-semibold text-ink-800">两次作答都在这里</h3>
                   <p className="mb-3 text-[11px] text-ink-500">
                     第一次是独立作答，第二次是看过提示后的修改；系统不会用后一次覆盖前一次。
                   </p>
                   <ol className="space-y-3">
                     {record.practiceAttempts!.map((a, i) => (
-                      <li key={`${a.submittedAt}-${i}`} className="rounded-xl border border-line bg-white p-3">
+                      <li key={`${a.submittedAt}-${i}`} className="border border-line bg-[#FCFAF5] p-3">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
                           <Badge tone={a.afterHint ? 'info' : 'muted'}>
                             {a.afterHint ? '看提示后改写' : '首次独立作答'}
@@ -985,7 +998,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                       </li>
                     ))}
                   </ol>
-                </Card>
+                </section>
               )}
 
               <Callout tone="info" title="关于证据" icon={<IconLock className="h-4 w-4" />}>

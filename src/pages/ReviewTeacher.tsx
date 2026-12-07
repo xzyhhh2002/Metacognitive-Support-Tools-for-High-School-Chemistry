@@ -33,26 +33,27 @@ function Metric({
   metricId: string;
 }) {
   return (
-    <Card className="p-4">
-      <div className="text-[11px] text-ink-500">{label}</div>
+    <div>
+      <div className="text-[12px] text-ink-600">{label}</div>
       <div className="mt-1 flex items-baseline gap-1.5">
         <span
           data-role={`${metricId}-value`}
-          className={cn('text-2xl font-semibold', tone === 'amber' ? 'text-amber-600' : 'text-ink-900')}
+          className={cn('num text-[34px] leading-none', tone === 'amber' ? 'text-brand-700' : 'text-ink-900')}
         >
           {value}
         </span>
-        <span className="text-sm text-ink-500">
+        <span className="num text-[14px] text-ink-500">
           / <span data-role={`${metricId}-total`}>{total}</span>
         </span>
-        <span className="ml-1 text-xs text-ink-500">{pct(value, total)}</span>
+        <span className="num ml-1 text-[11.5px] text-ink-500">{pct(value, total)}</span>
       </div>
-      <div className="mt-1.5 text-[11px] leading-relaxed text-ink-500">{hint}</div>
-    </Card>
+      <div className="mt-1 text-[11px] leading-relaxed text-ink-500">{hint}</div>
+    </div>
   );
 }
 
 export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => void }) {
+  const [view, setView] = useState<'summary' | 'paper'>('summary');
   const [no, setNo] = useState(3);
   const stats = useMemo(() => cohortStats(no), [no]);
   const question = paperQuestion(no);
@@ -141,40 +142,60 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
   };
 
   return (
-    <div className="mx-auto w-full max-w-5xl px-4 pb-20 sm:px-6">
-      <div className="pt-8">
-        <SectionHeading
-          eyebrow="教师入口"
-          title="明天讲评，先看这一题"
-          right={
-            <div className="flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => navigate('#/review')}>
-                学生端
-              </Button>
-              <Button variant="ghost" size="sm" onClick={() => navigate('#/')}>
-                首页
-              </Button>
-            </div>
-          }
-        />
+    <div className="mx-auto w-full max-w-4xl px-5 pb-20 sm:px-8">
+      <div className="pt-10 sm:pt-12">
+        <div className="kicker">教师入口</div>
+        <h1 className="mt-3 font-serif text-[32px] leading-tight text-ink-900 sm:text-[40px]">明天讲评，先看这一题</h1>
+
+        {/* 两个清楚入口 */}
+        <div className="mt-6 flex flex-wrap items-baseline gap-x-8 gap-y-2 border-b border-line pb-3">
+          {[
+            { key: 'paper' as const, label: '准备试卷', note: '上传 PDF、校对题号、导出给学生' },
+            { key: 'summary' as const, label: '查看班级摘要', note: '人数、卡点、明天要问的那句话' },
+          ].map((t) => (
+            <button
+              key={t.key}
+              type="button"
+              data-role={`tab-${t.key}`}
+              aria-pressed={view === t.key}
+              onClick={() => setView(t.key)}
+              className={cn(
+                'group text-left',
+                view === t.key ? 'text-brand-700' : 'text-ink-600 hover:text-ink-900',
+              )}
+            >
+              <span className="flex items-baseline gap-2">
+                <span className="font-serif text-[19px]">{t.label}</span>
+                {view === t.key && <span aria-hidden="true" className="text-brand-600">◆</span>}
+              </span>
+              <span className={cn('mt-0.5 block text-[11.5px]', view === t.key ? 'text-brand-700/80' : 'text-ink-500')}>
+                {t.note}
+              </span>
+            </button>
+          ))}
+          <button
+            type="button"
+            onClick={() => navigate('#/')}
+            className="ml-auto text-[12px] text-ink-500 underline underline-offset-4 hover:text-brand-700"
+          >
+            返回首页
+          </button>
+        </div>
       </div>
 
+      {view === 'paper' && (
+        <>
       {/* 试卷 */}
-      <Card className="mb-4 p-4">
+      <div className="border-b border-line py-5" data-role="paper-source">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex items-start gap-3">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">
-              <IconPaper className="h-4 w-4" />
-            </span>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-semibold text-ink-900">{PRESET_PAPER.title}</h3>
-                <Badge tone="warn">预置试卷</Badge>
-              </div>
-              <p className="mt-0.5 text-[11px] text-ink-500">
-                {PRESET_PAPER.subtitle} · 校对日期 {PRESET_PAPER.verifiedAt} · 可匹配练习 {coverage.linked}/{coverage.total} 题
-              </p>
+          <div>
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="font-serif text-[17px] text-ink-900">{PRESET_PAPER.title}</span>
+              <span className="text-[11.5px] text-ink-500">预置试卷</span>
             </div>
+            <p className="mt-1 text-[11.5px] text-ink-500">
+              {PRESET_PAPER.subtitle} · 校对日期 {PRESET_PAPER.verifiedAt} · 可匹配练习 {coverage.linked}/{coverage.total} 题
+            </p>
           </div>
           <Button variant="secondary" size="sm" data-role="pick-pdf" onClick={() => pdfRef.current?.click()}>
             <IconDoc className="h-4 w-4" />
@@ -220,7 +241,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
             )}
           </div>
         )}
-      </Card>
+      </div>
 
       {/* 试卷校对与导出 */}
       <Card className="mb-4 p-4" data-role="paper-editor">
@@ -390,14 +411,15 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           </p>
         )}
       </Card>
+        </>
+      )}
 
+      {view === 'summary' && (
+        <>
       {/* 题号选择 */}
-      <Card className="mb-4 p-4">
-        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-ink-800">选择要看的题目</h3>
-          <span className="text-[11px] text-ink-500">有模拟班级数据的题：{QUESTION_STATS_AVAILABLE.join('、')}</span>
-        </div>
-        <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2 border-b border-line py-4" data-role="question-picker">
+        <span className="kicker">看第几题</span>
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
           {PRESET_PAPER.questions.map((q) => {
             const has = QUESTION_STATS_AVAILABLE.includes(q.no);
             return (
@@ -407,42 +429,50 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                 data-role={`teacher-q-${q.no}`}
                 aria-pressed={no === q.no}
                 onClick={() => setNo(q.no)}
-                className={cn(
-                  'rounded-xl border px-3 py-1.5 text-xs transition-colors',
-                  no === q.no
-                    ? 'border-brand-400 bg-brand-50 text-brand-700'
-                    : has
-                      ? 'border-line bg-white text-ink-700 hover:border-brand-200'
-                      : 'border-dashed border-line bg-white text-ink-500',
-                )}
                 title={has ? '' : '该题暂无模拟班级数据'}
+                className={cn(
+                  'num text-[15px] underline-offset-4',
+                  no === q.no
+                    ? 'border-b-2 border-brand-600 text-brand-700'
+                    : has
+                      ? 'text-ink-700 hover:text-brand-700 hover:underline'
+                      : 'text-ink-400 hover:text-ink-600',
+                )}
               >
-                第 {q.no} 题
-                {!has && <span className="ml-1 text-[10px]">·无数据</span>}
+                {q.no}
               </button>
             );
           })}
         </div>
-        {question && (
-          <p className="mt-2 line-clamp-2 text-[11.5px] text-ink-500">
-            第 {no} 题：{question.stem}
-          </p>
-        )}
-      </Card>
+        <span className="ml-auto text-[11px] text-ink-500">
+          带下划线的题有模拟班级数据（{QUESTION_STATS_AVAILABLE.join('、')}）
+        </span>
+      </div>
 
-      {/* 醒目的短标签：一眼分清模拟数据与本机记录 */}
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <span className="chip bg-amber-50 text-amber-800" data-role="stats-chip">
-          模拟班级 · 第 {no} 题 · {stats.participants} 人参与
-        </span>
-        <span className="chip bg-white text-ink-600" data-role="variant-chip">
-          本题变式：{stats.variantLabel}
-        </span>
+
+      {/* 摘要抬头：题号、题干、数据来源，一眼看清在讲哪道题 */}
+      <div className="grid gap-x-8 gap-y-4 border-b border-line py-5 lg:grid-cols-[1fr_auto]">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <span className="num text-[26px] leading-none text-ink-900" data-role="teacher-no">第 {no} 题</span>
+            <span className="chip bg-amber-50 text-amber-900" data-role="stats-chip">
+              模拟班级 · {stats.participants} 人参与
+            </span>
+            <span className="chip text-ink-600" data-role="variant-chip">
+              本题变式：{stats.variantLabel}
+            </span>
+          </div>
+          {question && (
+            <p className="book-sm mt-2 line-clamp-2 max-w-2xl" data-role="teacher-stem">
+              {question.stem}
+            </p>
+          )}
+        </div>
         <button
           type="button"
           data-role="toggle-method"
           onClick={() => setShowMethod((v) => !v)}
-          className="ml-auto text-[11px] text-brand-600 underline-offset-2 hover:underline"
+          className="self-start text-[11.5px] text-ink-500 underline underline-offset-4 hover:text-brand-700"
         >
           {showMethod ? '收起统计口径' : '查看统计口径'}
         </button>
@@ -471,110 +501,123 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         </Callout>
       )}
 
-      {/* 指标 */}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric
-          label="参与复盘"
-          value={stats.participants}
-          total={stats.classSize}
-          metricId="participants"
-          hint={`未参与 ${stats.classSize - stats.participants} 人`}
-        />
-        <Metric
-          label={`选项正确（${stats.correctChoice}）`}
-          value={stats.optionCorrect}
-          total={stats.participants}
-          metricId="option-correct"
-          hint="按本题变式的答案判定"
-        />
-        <Metric
-          label="理由与事实相反"
-          value={stats.basisOpposite}
-          total={stats.participants}
-          metricId="basis-opposite"
-          hint="如“浓度并没有增大”"
-          tone="amber"
-        />
-        <Metric
-          label="理由依据不足"
-          value={stats.basisVague}
-          total={stats.participants}
-          metricId="basis-vague"
-          hint="只提压强或含糊"
-        />
-      </div>
-
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-white px-3 py-2 text-[11.5px] text-ink-600">
-        <span>
-          理由说清：<b>{stats.basisClear}</b> / {stats.participants}
-        </span>
-        <span>
-          原题与变式沿用同一错误推理：<b data-role="same-wrong">{stats.sameWrongBoth}</b> / {stats.participants}
-          <span className="ml-1 text-ink-400">（需两侧证据）</span>
-        </span>
-      </div>
-
-      {/* 卡点分布 */}
-      <Card className="mt-4 p-5">
-        <h3 className="mb-3 text-sm font-semibold text-ink-800">学生自报的卡点（分母 {stats.participants}）</h3>
-        <div className="space-y-2">
-          {causeEntries.map((c) => (
-            <div key={c.key} className="flex items-center gap-3">
-              <span className="w-20 shrink-0 text-xs text-ink-600">{c.label}</span>
-              <div className="h-2 flex-1 overflow-hidden rounded-full bg-mist">
-                <div
-                  className="h-full rounded-full bg-brand-500"
-                  style={{ width: `${stats.participants ? (c.value / stats.participants) * 100 : 0}%` }}
-                />
-              </div>
-              <span className="w-16 shrink-0 text-right text-xs text-ink-600" data-role={`cause-${c.key}`}>
-                {c.value} 人
-              </span>
-            </div>
-          ))}
-        </div>
-      </Card>
-
-      {/* 匿名理由 */}
-      <Card className="mt-4 p-5">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-ink-800">一条可查看的匿名理由</h3>
-            <p className="mt-1 text-[11px] text-ink-500">原话照录，未做改写；编号可回溯，但不对应任何身份信息。</p>
+      {/* 统计 + 课堂提问：桌面左右两栏，手机数字之后紧接提问 */}
+      <div className="grid gap-10 pt-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
+        <div>
+          <div className="kicker mb-3">关键数字（分母已标注）</div>
+          <div className="grid grid-cols-2 gap-x-8 gap-y-6 border-t border-line pt-5">
+            <Metric
+              label="参与复盘"
+              value={stats.participants}
+              total={stats.classSize}
+              metricId="participants"
+              hint={`未参与 ${stats.classSize - stats.participants} 人`}
+            />
+            <Metric
+              label={`选项正确（${stats.correctChoice}）`}
+              value={stats.optionCorrect}
+              total={stats.participants}
+              metricId="option-correct"
+              hint="按本题变式的答案判定"
+            />
+            <Metric
+              label="理由与事实相反"
+              value={stats.basisOpposite}
+              total={stats.participants}
+              metricId="basis-opposite"
+              hint="如“浓度并没有增大”"
+              tone="amber"
+            />
+            <Metric
+              label="理由依据不足"
+              value={stats.basisVague}
+              total={stats.participants}
+              metricId="basis-vague"
+              hint="只提压强或含糊"
+            />
           </div>
-          <Button variant="soft" size="sm" data-role="toggle-quote" onClick={() => setOpenQuote((v) => !v)}>
-            {openQuote ? '收起' : '查看理由'}
-          </Button>
-        </div>
-        {openQuote && firstQuote && (
-          <div className="mt-3 rounded-xl border border-line bg-mist px-4 py-3">
-            <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
-              <Badge tone="muted">{firstQuote.id}</Badge>
-              <span>变式依据：</span>
-              <span className="text-ink-700">
-                {(stats.quotes.find((q) => q.id === firstQuote.id) ? '' : '')}
+
+          <div className="mt-6 space-y-1 border-t border-line pt-4 text-[12px] text-ink-600">
+            <div className="flex items-baseline justify-between gap-4">
+              <span>理由说清</span>
+              <span className="num">
+                {stats.basisClear} / {stats.participants}
               </span>
             </div>
-            <p className="text-sm leading-relaxed text-ink-800" data-role="quote-text">
-              “{firstQuote.text}”
+            <div className="flex items-baseline justify-between gap-4">
+              <span>
+                原题与变式沿用同一错误推理
+                <span className="ml-1 text-ink-400">（需两侧证据）</span>
+              </span>
+              <span className="num" data-role="same-wrong">
+                {stats.sameWrongBoth} / {stats.participants}
+              </span>
+            </div>
+          </div>
+
+          {/* 卡点分布 */}
+          <div className="mt-8 border-t border-line pt-5">
+            <div className="kicker mb-3">学生自报的卡点（分母 {stats.participants}）</div>
+            <div className="space-y-2">
+              {causeEntries.map((c) => (
+                <div key={c.key} className="grid grid-cols-[5rem_1fr_4rem] items-center gap-3">
+                  <span className="text-[12px] text-ink-600">{c.label}</span>
+                  <div className="h-1.5 bg-mist">
+                    <div
+                      className="h-full bg-brand-600"
+                      style={{ width: `${stats.participants ? (c.value / stats.participants) * 100 : 0}%` }}
+                    />
+                  </div>
+                  <span className="num text-right text-[12px] text-ink-600" data-role={`cause-${c.key}`}>
+                    {c.value} 人
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <aside>
+          {/* 课堂提问：与关键统计并排 */}
+          <div className="border-l-2 border-brand-600 pl-5">
+            <div className="kicker mb-2 flex items-center gap-1.5">
+              <IconTarget className="h-3.5 w-3.5 text-brand-600" />
+              明天可以问学生什么
+            </div>
+            <p className="font-serif text-[20px] leading-[1.6] text-ink-900 sm:text-[22px]" data-role="classroom-question">
+              {CLASSROOM_QUESTION[no] ?? CLASSROOM_QUESTION[3]}
             </p>
           </div>
-        )}
-        {stats.quotes.length > 1 && (
-          <p className="mt-2 text-[11px] text-ink-500">另有 {stats.quotes.length - 1} 条匿名理由（演示版仅展开第一条）。</p>
-        )}
-      </Card>
 
-      {/* 课堂提问 */}
-      <Card className="mt-4 border-brand-200 bg-brand-50/40 p-5">
-        <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-ink-800">
-          <IconTarget className="h-4 w-4 text-brand-600" />
-          明天可以直接问这一句
-        </div>
-        <p className="text-[17px] leading-relaxed text-ink-900" data-role="classroom-question">
-          {CLASSROOM_QUESTION[no] ?? CLASSROOM_QUESTION[3]}
-        </p>
-      </Card>
+          {/* 匿名理由 */}
+          <div className="mt-8 border-t border-line pt-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <div className="kicker">一条可查看的匿名理由</div>
+              <button
+                type="button"
+                data-role="toggle-quote"
+                onClick={() => setOpenQuote((v) => !v)}
+                className="text-[11.5px] text-brand-700 underline underline-offset-4 hover:text-brand-800"
+              >
+                {openQuote ? '收起' : '查看理由'}
+              </button>
+            </div>
+            {openQuote && firstQuote ? (
+              <div className="mt-2">
+                <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
+                  <span className="num">{firstQuote.id}</span>
+                  <span>原话照录，未做改写</span>
+                </div>
+                <p className="quote-rule text-[15px]" data-role="quote-text">
+                  “{firstQuote.text}”
+                </p>
+              </div>
+            ) : (
+              <p className="mt-2 text-[11.5px] text-ink-500">原话照录，未做改写；编号可回溯，但不对应任何身份信息。</p>
+            )}
+          </div>
+        </aside>
+      </div>
 
       {/* 本机记录 */}
       <Card className="mt-4 p-5">
@@ -686,6 +729,8 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
       <p className="mt-6 text-[11px] leading-relaxed text-ink-500">
         摘要只用于决定“明天先讲什么”，不用于给学生打分或排名；单个学生是否掌握，仍需看他自己的原话与多题证据。
       </p>
+        </>
+      )}
     </div>
   );
 }

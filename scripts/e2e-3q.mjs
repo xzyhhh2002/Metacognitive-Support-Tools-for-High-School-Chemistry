@@ -248,6 +248,8 @@ await step('③ 盐酸稀释题（含“浓度”二字）· 应明确显示暂�
 let exportInfo = null;
 await step('教师端：载入预置试卷 → 改题号 → 导出文件', async () => {
   await goto('#/review/teacher');
+  await waitFor(has('tab-paper'), '教师入口');
+  await click('tab-paper');
   await waitFor(has('load-preset'), '载入预置试卷');
   await click('load-preset');
   await waitFor(has('editor-no-0'), '校对列表');

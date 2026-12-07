@@ -437,7 +437,7 @@ await step('打开首页并加载应用', async () => {
   fs.rmSync(DOWNLOAD_DIR, { recursive: true, force: true });
   fs.mkdirSync(DOWNLOAD_DIR, { recursive: true });
   await send('Page.reload', { ignoreCache: true });
-  await waitText('先看清自己', 20000);
+  await waitText('复盘一道错题', 20000);
   await waitText('复盘一道错题');
   await waitText('检查单元掌握情况');
   await auditLayout('首页');
@@ -445,6 +445,8 @@ await step('打开首页并加载应用', async () => {
 await screenshot('01-home');
 
 await step('首页选择单元并开始', async () => {
+  await clickText('检查单元掌握情况');
+  await waitText('进入单元训练', 10000);
   await clickText('进入单元训练');
   await waitText('先别问任何人');
 });
@@ -619,7 +621,10 @@ await step('刷新后数据仍然存在（localStorage 持久化）', async () =
   })()`);
   if (!locked) throw new Error('刷新后自评锁定状态丢失');
   await send('Page.navigate', { url: BASE });
-  await waitText('继续上次：化学平衡', 15000);
+  await waitText('复盘一道错题', 15000);
+  // 「继续上次」现在收在单元面板里
+  await clickText('检查单元掌握情况');
+  await waitText('继续上次：化学平衡', 10000);
 });
 
 await step('移动端布局（390×844）无横向溢出', async () => {
@@ -640,8 +645,9 @@ await step('移动端布局（390×844）无横向溢出', async () => {
 
 await step('真实 AI 未配置时明确报错，并可切回演示模式', async () => {
   await send('Page.navigate', { url: BASE });
-  await waitText('先看清自己', 15000);
-  await clickText('选单元 / 引导强度');
+  await waitText('复盘一道错题', 15000);
+  await clickText('检查单元掌握情况');
+  await waitText('真实 AI', 10000);
   await clickText('真实 AI');
   await clickText('进入单元训练');
   await waitText('先别问任何人');

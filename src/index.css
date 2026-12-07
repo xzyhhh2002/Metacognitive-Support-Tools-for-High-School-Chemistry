@@ -7,40 +7,95 @@
     -webkit-text-size-adjust: 100%;
   }
   body {
-    @apply bg-mist text-ink-800 antialiased;
+    @apply bg-paper text-ink-900 antialiased;
     font-feature-settings: 'tnum' on, 'lnum' on;
   }
   ::selection {
-    @apply bg-brand-200 text-brand-950;
+    @apply bg-brand-100 text-brand-900;
   }
+  /* 键盘焦点：砖红细环，两个像素，保证在纸白底上清晰 */
   :focus-visible {
-    outline: 2px solid #2f83f7;
+    outline: 2px solid #913f2d;
     outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-serif;
   }
 }
 
 @layer components {
+  /* 扁平书页块：只用细线分区，不再有一层套一层的投影卡片 */
   .card {
-    @apply rounded-2xl border border-line bg-white shadow-card;
+    @apply border border-line bg-[#FCFAF5];
   }
   .label {
-    @apply block text-sm font-medium text-ink-700;
+    @apply block text-[13px] font-medium text-ink-700;
   }
   .hint {
     @apply text-xs leading-relaxed text-ink-500;
   }
   .chip {
-    @apply inline-flex items-center gap-1 rounded-full border border-line bg-white px-2.5 py-1 text-xs text-ink-600;
+    @apply inline-flex items-center gap-1 border border-line bg-transparent px-2 py-0.5 text-[11px] text-ink-600;
   }
   .prose-tight p + p {
     @apply mt-2;
   }
+
+  /* ---- 瑞士网格工具 ---- */
+  /* 栏目标题：小号黑体 + 字距，替代大色块标题 */
+  .kicker {
+    @apply font-sans text-[11px] uppercase tracking-[0.18em] text-ink-500;
+  }
+  /* 书页排版：题干、学生原话、正文 */
+  .book {
+    @apply font-serif text-ink-900;
+    font-size: 1.0625rem;
+    line-height: 1.9;
+    letter-spacing: 0.01em;
+  }
+  .book-sm {
+    @apply font-serif text-ink-800;
+    font-size: 0.95rem;
+    line-height: 1.8;
+  }
+  /* 学生原话：左侧细竖线 */
+  .quote-rule {
+    @apply border-l-2 border-brand-600 pl-4 font-serif text-ink-900;
+    line-height: 1.85;
+  }
+  /* 数字与统计：等宽数字，右对齐 */
+  .num {
+    @apply font-sans tabular-nums;
+  }
+  /* 细线分区 */
+  .rule-t {
+    @apply border-t border-line;
+  }
+  .rule-b {
+    @apply border-b border-line;
+  }
+  .rule-l {
+    @apply border-l border-line;
+  }
+  /* 目录行：题号 | 题干 | 操作，三栏对齐 */
+  .index-row {
+    @apply grid items-start gap-x-6 gap-y-3 border-b border-line py-5;
+  }
 }
 
 /* 化学式里的数字与反应箭头排版微调 */
-.chem sub {
+.chem sub,
+sub {
   font-size: 0.72em;
   line-height: 0;
+  vertical-align: -0.25em;
+}
+sup {
+  font-size: 0.72em;
+  line-height: 0;
+  vertical-align: 0.45em;
 }
 
 /* 打印 / 导出 PDF 时的版式：只保留报告正文 */
@@ -65,8 +120,7 @@
     margin: 0 !important;
   }
   .card {
-    box-shadow: none !important;
-    border-color: #d7e3f0 !important;
+    border-color: #d6cdbd !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }
@@ -89,8 +143,7 @@
     height: 10px;
   }
   ::-webkit-scrollbar-thumb {
-    background: #cfdcec;
-    border-radius: 999px;
-    border: 3px solid #f4f8fd;
+    background: #d6cdbd;
+    border: 3px solid #faf7f0;
   }
 }
