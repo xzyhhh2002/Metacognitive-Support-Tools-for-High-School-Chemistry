@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { UnitId } from '../types';
 import { units, getUnitQuestions } from '../data';
 import { PRESET_PAPER, paperCoverage } from '../data/paper';
@@ -24,6 +24,16 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
   const [scaffold, setScaffold] = useState<1 | 2 | 3>(settings.scaffold);
   const [mode, setMode] = useState<'demo' | 'live'>(STATIC_DEMO ? 'demo' : settings.aiMode);
   const [showUnitPanel, setShowUnitPanel] = useState(false);
+  const panelRef = useRef<HTMLElement | null>(null);
+
+  // 展开后把面板标题滚进视野，避免学生以为没反应
+  useEffect(() => {
+    if (!showUnitPanel) return;
+    const id = window.requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [showUnitPanel]);
 
   const latest = useMemo(() => {
     if (!sessions.length) return null;
@@ -122,7 +132,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
 
       {/* ---------- 单元设置（点开才出现，避免首屏噪音） ---------- */}
       {showUnitPanel && (
-        <section className="mt-12 border-t border-line pt-8" data-role="unit-panel">
+        <section className="mt-12 scroll-mt-20 border-t border-line pt-8" data-role="unit-panel" ref={panelRef}>
           <div className="flex flex-wrap items-baseline justify-between gap-3">
             <h2 className="font-serif text-[22px] text-ink-900">检查单元掌握情况</h2>
             <span className="text-[12px] text-ink-500">

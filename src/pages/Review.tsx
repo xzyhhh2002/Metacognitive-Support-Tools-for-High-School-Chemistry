@@ -475,6 +475,10 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   <select
                     data-role="recall-hardest"
                     value={hardestUnknown ? 'unknown' : hardest}
+                    onFocus={(e) => {
+                      // 小屏上吸底按钮会压住选择框：聚焦时把它滚到视口中部
+                      e.currentTarget.scrollIntoView({ block: 'center', behavior: 'smooth' });
+                    }}
                     onChange={(e) => {
                       const v = e.target.value;
                       setHardestUnknown(v === 'unknown');
@@ -506,8 +510,11 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                 </Field>
               </div>
 
+              {/* 小屏留出与吸底按钮等高的空白，最后一项才能滚到按钮上方 */}
+              <div className="h-24 sm:hidden" aria-hidden="true" data-role="action-spacer" />
+
               {/* 主操作：手机上吸底，保证随时可点；桌面跟在表单后面 */}
-              <div className="sticky bottom-0 z-10 -mx-5 mt-5 border-t border-line bg-paper/95 px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
+              <div className="sticky bottom-0 z-10 -mx-5 border-t border-line bg-paper/95 px-5 py-3 sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0 sm:py-0">
                 <div className="flex justify-end">
                   <Button
                     variant="primary"
