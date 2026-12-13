@@ -104,7 +104,8 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
       stem: q.stem,
       options: q.options,
       conditions: q.conditions,
-      hasPractice: !!q.linkedQuestionId || q.kcIds.some((k) => k === 'eq-shift' || k === 'eq-rate-vs-shift'),
+      hasPractice: !!q.practices && Object.keys(q.practices).length > 0,
+      practices: q.practices as Record<string, string> | undefined,
     });
     navigate('#/review');
   };
@@ -124,7 +125,7 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
   };
 
   const current = source.kind === 'imported' ? source.paper : null;
-  const presetLinked = PRESET_PAPER.questions.filter((q) => !!q.linkedQuestionId && !!getQuestion(q.linkedQuestionId)).length;
+  const presetLinked = PRESET_PAPER.questions.filter((q) => !!q.practices && Object.keys(q.practices).length > 0).length;
 
   return (
     <div className="mx-auto w-full max-w-4xl px-5 pb-20 sm:px-8">
@@ -274,7 +275,7 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
                 key={q.no}
                 no={q.no}
                 stem={q.stem}
-                linked={!!q.linkedQuestionId && !!getQuestion(q.linkedQuestionId)}
+                linked={!!q.practices && Object.keys(q.practices).length > 0}
                 actionRole={`paper-pick-${q.no}`}
                 stemRole={`paper-stem-${q.no}`}
                 noRole={`paper-no-${q.no}`}

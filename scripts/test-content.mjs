@@ -1,0 +1,131 @@
+/**
+ * 内容与判定自动化测试（在浏览器里跑真实模块）：
+ *  - 题库完整性 / 答案选项一致性 / 唯一答案
+ *  - 题目级理由判定：正例、反例、否定表达、矛盾表达、无法判断
+ *  - 追问随回答变化
+ *  - 预置试卷与变式映射
+ *
+ * 用法：node scripts/test-content.mjs <CDP ws> [BASE]
+ */
+const wsUrl = process.argv[2];
+const BASE = process.argv[3] || 'http://127.0.0.1:8787/';
+if (!wsUrl) {
+  console.error('缺少 CDP WebSocket 地址');
+  process.exit(2);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ws = new WebSocket(wsUrl);
+let seq = 0;
+const pending = new Map();
+ws.addEventListener('message', (e) => {
+  const m = JSON.parse(e.data);
+  if (m.id && pending.has(m.id)) {
+    pending.get(m.id)(m);
+    pending.delete(m.id);
+  }
+});
+await new Promise((r) => ws.addEventListener('open', r, { once: true }));
+const send = (method, params = {}) =>
+  new Promise((res) => {
+    const id = ++seq;
+    pending.set(id, res);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+const ev = async (x) => {
+  const r = await send('Runtime.evaluate', { expression: x, awaitPromise: true, returnByValue: true });
+  if (r.result?.exceptionDetails) throw new Error(JSON.stringify(r.result.exceptionDetails).slice(0, 300));
+  return r.result?.result?.value;
+};
+
+await send('Page.enable');
+await send('Runtime.enable');
+await send('Network.enable');
+await send('Network.setCacheDisabled', { cacheDisabled: true });
+await send('Network.clearBrowserCache');
+await send('Page.navigate', { url: `${BASE}?debug=1` });
+await sleep(1500);
+await ev(`(() => { Object.keys(localStorage).filter(k=>k.startsWith('chem-meta')).forEach(k=>localStorage.removeItem(k)); return true })()`);
+await sleep(300);
+
+const result = await ev(`(async () => {
+  const q = window.__chemMeta;
+  if (!q) return { error: 'no hook' };
+  const out = { pass: 0, fail: 0, failures: [], cases: [] };
+  const ok = (name, cond, detail) => {
+    if (cond) out.pass++;
+    else { out.fail++; out.failures.push({ name, detail }); }
+  };
+
+  /* 1. 题库完整性 */
+  const paper = q.paper.questions;
+  ok('预置卷 8 题', paper.length === 8, paper.length);
+  for (const item of paper) {
+    const keys = item.options.map((o) => o.key);
+    ok('第' + item.no + '题有答案并且选项含答案', keys.includes(item.answer), { answer: item.answer, keys });
+    ok('第' + item.no + '题选项唯一', new Set(keys).size === keys.length, keys);
+    ok('第' + item.no + '题有解析/考点', !!item.focus, item.focus);
+    if (item.practices) {
+      for (const [cause, pid] of Object.entries(item.practices)) {
+        ok('第' + item.no + '题 ' + cause + ' 变式存在', !!q.practiceById(pid), pid);
+      }
+    }
+  }
+  const q7 = paper.find((p) => p.no === 7);
+  ok('第7题答案为 21.8 (C)', q7.answer === 'C' && q7.options.find((o) => o.key === 'C').text === '21.8', q7);
+
+  /* 2. 每道变式的答案都在选项里 */
+  for (const p of q.practices) {
+    ok('变式 ' + p.id + ' 答案在选项里', p.options.some((o) => o.key === p.answer), p.answer);
+    ok('变式 ' + p.id + ' 有判定规则', !!p.judgement, p.id);
+  }
+
+  /* 3. 理由判定：表格里的必过用例 */
+  const J = (id, text) => q.judgePracticeBasis(q.practiceById(id), text).verdict;
+  const cases = [
+    ['p-condition-compare', '体积减小，氮气浓度增大', 'opposite'],
+    ['p-condition-compare', '体积增大，氮气浓度减小，平衡逆向移动', 'clear'],
+    ['p-concept-basics', '反应物浓度不变，平衡不移动', 'clear'],
+    ['p-concept-basics', '总压增大，所以平衡正向移动', 'opposite'],
+    ['p-concentration-judge', '各反应物浓度并没有增大', 'opposite'],
+    ['p-concentration-judge', '体积减小，各反应物浓度增大', 'clear'],
+    ['p-concentration-judge', '我只知道总压变大', 'incomplete'],
+    ['p-reaction-heat', '升温后 C 的体积分数增大，说明正反应吸热', 'clear'],
+    ['p-reaction-heat', '正反应放热', 'opposite'],
+    ['p-concentration-judge', '我不确定，可能是这样', 'uncertain'],
+    ['p-condition-compare', '体积增大，但浓度减小', 'clear'],
+    ['p-condition-compare', '体积增大，浓度增大，平衡正向移动', 'opposite'],
+    ['p-temperature-color', '升温向吸热方向移动，NO₂ 增多，颜色变深', 'clear'],
+    ['p-temperature-color', '升温平衡正向移动，NO₂ 减少，颜色变浅', 'opposite'],
+    ['p-kcalc', '先算平衡浓度 0.03，再代入 K 得 21.8', 'clear'],
+    ['p-kcalc', 'K = 0.14/0.10 = 1.4', 'opposite'],
+  ];
+  for (const [id, text, want] of cases) {
+    const got = J(id, text);
+    ok('判定 ' + id + '「' + text + '」= ' + want, got === want, got);
+    out.cases.push({ id, text, want, got });
+  }
+
+  /* 4. 追问随回答变化 */
+  const profile = q.analyzeSubject({ stem: '恒温恒容，向已达平衡的合成氨体系充入少量氩气。', conditions: ['恒容'] });
+  const a1 = q.nextProbe(profile.topic, 'condition-missed', profile, '恒容时氮气的物质的量和体积都不变，所以浓度不变。', 1);
+  const b1 = q.nextProbe(profile.topic, 'condition-missed', profile, '加入氩气后，所有气体的浓度都会增大。', 1);
+  const c1 = q.nextProbe(profile.topic, 'condition-missed', profile, '我不确定浓度会不会发生变化。', 1);
+  ok('同样的自报，正确解释走向验证通过', a1.text !== b1.text && a1.text !== c1.text, [a1.text, b1.text, c1.text]);
+  ok('同样的自报，错误解释转入概念追问', b1.text.includes('浓度'), b1.text);
+  ok('同样的自报，不确定给更小台阶', c1.text.includes('物质的量') || c1.text.includes('体积'), c1.text);
+  ok('三种回答得到三种不同后续', new Set([a1.text, b1.text, c1.text]).size === 3, [a1.text, b1.text, c1.text]);
+
+  /* 5. 预置卷与变式映射一致 */
+  for (const item of paper) {
+    if (!item.practices) continue;
+    const p = q.practiceById(Object.values(item.practices)[0]);
+    ok('第' + item.no + '题显式变式可解析', !!p, item.practices);
+  }
+
+  return out;
+})()`);
+
+console.log(JSON.stringify(result, null, 2).slice(0, 6000));
+ws.close();
+process.exit(result && result.fail === 0 && !result.error ? 0 : 1);

@@ -11,13 +11,15 @@ import {
   explainsConcentration,
   judgeBasis,
   isUnclassified,
+  nextProbe,
   probeAt,
   resolveCause,
 } from '../ai/review';
 import { getQuestion } from '../data';
 import { REVIEW_CASE_ID, REVIEW_SOURCE_ID } from '../data/review';
 import { kcsFor, stepLabel, stepsFor } from '../ai/subject';
-import { pickPractice, topicHasPractice } from '../data/practice';
+import { pickPracticeFor, practiceById, topicHasPractice } from '../data/practice';
+import { judgePracticeBasis } from '../ai/basisJudge';
 import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
 import { getCurrentReviewId, getReview, openOrCreate, setCurrentReview, startReviewWithSubject, upsertReview } from '../lib/reviewStore';
@@ -93,6 +95,10 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
   const [practiceChoice, setPracticeChoice] = useState(record.practice?.answer ?? '');
   const [practiceBasis, setPracticeBasis] = useState(record.practice?.basis ?? '');
+  const [strategy, setStrategy] = useState(record.strategy ?? '');
+  const [confidence, setConfidence] = useState<'sure' | 'maybe' | 'unsure' | null>(
+    (record.practiceAttempts?.[record.practiceAttempts.length - 1]?.confidence as 'sure' | 'maybe' | 'unsure' | undefined) ?? null,
+  );
   const [showImage, setShowImage] = useState(false);
 
   const persist = (next: ReviewRecord) => {
@@ -111,10 +117,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const cause: ReviewCause | null = record.diagnosis
     ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
     : null;
-  const practice: PracticeItem | null = cause ? pickPractice(profile.topic, cause) : null;
-  const basisVerdict = practice
-    ? judgeBasis(practiceResult?.basis ?? '', practice.basisCheck)
-    : { verdict: 'empty' as const, label: '', needsCheck: false };
+  const practice: PracticeItem | null = cause ? pickPracticeFor(profile.topic, cause, subject.practices) : null;
+  const practiceJudged = practice ? judgePracticeBasis(practice, practiceResult?.basis ?? '') : null;
+  const basisVerdict = practiceJudged ?? { verdict: 'uncertain' as const, label: '', needsCheck: false };
 
   /* ------------------------- 一、还原想法 ------------------------- */
   const hasOptions = subject.options.length > 0;
@@ -166,7 +171,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const send = (raw: string) => {
     if (!dialogue || dialogue.finishedAt || !raw.trim()) return;
     const answers = dialogue.answers + 1;
-    const next = probeAt(profile.topic, dialogue.branch, profile, answers, recall?.basis ?? '');
+    const next = nextProbe(profile.topic, dialogue.branch, profile, raw, answers, recall?.basis ?? '');
     persist({
       ...record,
       dialogue: {
@@ -183,6 +188,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           },
         ],
         answers,
+        verified: next.verified ?? dialogue.verified,
         finishedAt: next.closing ? nowIso() : undefined,
       },
     });
@@ -194,7 +200,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
     if (!recall) return;
     const stuck = stepLabel(profile.topic, recall.hardestStep, recall.hardestNote);
     const c = resolveCause(d, branch, recall.basis);
-    const picked = pickPractice(profile.topic, c);
+    const picked = pickPracticeFor(profile.topic, c, subject.practices);
     persist({
       ...record,
       stage: 'summary',
@@ -211,13 +217,15 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const submitPractice = () => {
     if (!practice || !practiceChoice || !practiceBasis.trim()) return;
     const ok = directionCorrect(practiceChoice, practice.answer);
-    const judgement = judgeBasis(practiceBasis, practice.basisCheck);
+    const judgement = judgePracticeBasis(practice, practiceBasis);
     const previous = record.practiceAttempts ?? [];
     const attempt = {
       choice: practiceChoice,
       basis: practiceBasis.trim(),
       correct: ok,
       basisVerdict: judgement.verdict,
+      confidence: confidence ?? undefined,
+      practiceId: practice.id,
       // 已经有作答记录时，这一次是“看过提示后的改写”
       afterHint: previous.length > 0,
       submittedAt: nowIso(),
@@ -797,7 +805,6 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-semibold text-ink-800">同类练习 · 不给提示</h3>
                 <div className="flex items-center gap-2">
-                  {practice && <Badge tone="info">{practice.tag}</Badge>}
                   <Badge tone="warn">独立作答</Badge>
                 </div>
               </div>
@@ -866,26 +873,50 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </div>
 
                   <div className="mt-5">
-                    <Field
-                      label="写出你的依据"
-                      hint={practice.basisCheck === 'condition' ? '说清恒容和恒压时，哪些量变了、哪些没变。' : '说清条件改变后，各组分浓度怎么变。'}
-                    >
+                    <Field label="写出你的依据" hint="用你自己的话说清判断依据，不必写成标准答案。">
                       <TextArea
                         data-role="variant-basis"
                         rows={3}
                         value={practiceBasis}
                         onChange={(e) => setPracticeBasis(e.target.value)}
-                        placeholder="因为……所以……"
+                        placeholder="请写出你的判断依据"
                       />
                     </Field>
                   </div>
 
+                  <div className="mt-5" data-role="variant-confidence">
+                    <div className="label">你有多大把握能独立完成这道题？</div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {([
+                        ['sure', '有把握，也能解释原因'],
+                        ['maybe', '大致知道怎么做'],
+                        ['unsure', '不太确定'],
+                      ] as const).map(([value, label]) => (
+                        <button
+                          key={value}
+                          type="button"
+                          data-role={`variant-confidence-${value}`}
+                          aria-pressed={confidence === value}
+                          onClick={() => setConfidence(value)}
+                          className={cn(
+                            'border px-3 py-1.5 text-[12.5px] transition-colors',
+                            confidence === value
+                              ? 'border-brand-600 bg-brand-50 text-brand-800'
+                              : 'border-line bg-white text-ink-700 hover:border-brand-300',
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-ink-500">提交前不提供任何提示；本题已由教师预先核对。</span>
+                    <span className="text-[11px] text-ink-500">提交前不提供答案、解析或提示；这是一道预设变式。</span>
                     <Button
                       variant="primary"
                       data-role="variant-submit"
-                      disabled={!practiceChoice || !practiceBasis.trim()}
+                      disabled={!practiceChoice || !practiceBasis.trim() || !confidence}
                       onClick={submitPractice}
                     >
                       提交并看结果
@@ -915,6 +946,11 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     {!hasOptions && (
                       <p className="mt-1 text-sm text-ink-800" data-role="result-original-answer">
                         答案：{recall.choiceUnknown ? '（记不清）' : recall.answerText?.trim() || '（未填写）'}
+                      </p>
+                    )}
+                    {hasOptions && (
+                      <p className="mt-1 text-sm text-ink-800" data-role="result-original-choice">
+                        选项：{recall.choiceUnknown ? '（记不清）' : recall.choice || '（未填写）'}
                       </p>
                     )}
                     <p className="mt-1 text-sm text-ink-800" data-role="result-original">
@@ -958,7 +994,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     {basisVerdict.needsCheck && (
                       <div data-role="basis-recheck">
                         <Callout tone="warn" className="mt-3" title="再检查一步">
-                          选对方向不等于理由成立。请回头看一下：压缩体积的瞬间，各反应物的浓度到底是变大还是变小？
+                          选对选项不等于理由成立。回看你的依据：条件变了以后，哪些量变了、往哪边变？
                           <button
                             type="button"
                             data-role="retry-basis"
@@ -973,6 +1009,64 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                         </Callout>
                       </div>
                     )}
+
+                    {(() => {
+                      const first = record.practiceAttempts?.[0];
+                      if (!first?.confidence) {
+                        return (
+                          <p className="mt-3 text-[11px] text-ink-500" data-role="confidence-missing">
+                            这次作答没有记录信心判断。
+                          </p>
+                        );
+                      }
+                      const confLabel =
+                        first.confidence === 'sure' ? '有把握，也能解释原因' : first.confidence === 'maybe' ? '大致知道怎么做' : '不太确定';
+                      const perf =
+                        first.correct && first.basisVerdict === 'clear'
+                          ? '选项与理由都成立'
+                          : first.correct
+                            ? first.basisVerdict === 'opposite'
+                              ? '选项正确，但理由与事实相反'
+                              : '选项正确，但理由还不完整'
+                            : '选项错误';
+                      return (
+                        <div className="mt-4 border border-line bg-[#FCFAF5] p-3" data-role="confidence-compare">
+                          <div className="text-[11px] text-ink-500">你的判断 vs 这次的实际表现</div>
+                          <div className="mt-1 grid gap-1 text-[13px] text-ink-800 sm:grid-cols-2">
+                            <div>
+                              我的判断：<b>{confLabel}</b>
+                            </div>
+                            <div>
+                              实际表现：<b>{perf}</b>
+                            </div>
+                          </div>
+                          <p className="mt-2 text-[12px] text-ink-600">
+                            这只说明这一道题，不代表你的整体水平。回看一下：哪一步还需要再检查？
+                          </p>
+                          <label className="mt-2 block text-[11px] text-ink-500" htmlFor="next-strategy">
+                            下一次，我准备先检查什么？
+                          </label>
+                          <TextArea
+                            id="next-strategy"
+                            data-role="next-strategy"
+                            rows={2}
+                            value={strategy}
+                            onChange={(e) => setStrategy(e.target.value)}
+                            placeholder="例如：先圈条件，再判断体积和浓度怎么变"
+                            className="mt-1"
+                          />
+                          <Button
+                            variant="secondary"
+                            size="sm"
+                            className="mt-2"
+                            data-role="save-strategy"
+                            onClick={() => persist({ ...record, strategy: strategy.trim() })}
+                          >
+                            记下这句
+                          </Button>
+                        </div>
+                      );
+                    })()}
 
                     <Callout tone="info" className="mt-4" title="对照" icon={<IconBulb className="h-4 w-4" />}>
                       {practice.contrast}

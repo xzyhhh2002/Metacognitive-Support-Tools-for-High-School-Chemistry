@@ -1,6 +1,9 @@
-import { judgeBasis, explainsConcentration, explainsCondition } from '../ai/review';
-import { kcsFor, stepsFor } from '../ai/subject';
+import { judgeBasis, explainsConcentration, explainsCondition, nextProbe, classifyAnswer } from '../ai/review';
+import { judgePracticeBasis } from '../ai/basisJudge';
+import { kcsFor, stepsFor, analyzeSubject } from '../ai/subject';
 import { cohortStats, COHORT } from '../data/reviewCohort';
+import { PRACTICES, practiceById } from '../data/practice';
+import { PRESET_PAPER } from '../data/paper';
 
 /**
  * 仅供验收使用的调试钩子。
@@ -21,15 +24,22 @@ export function installQaHooks(): void {
   if (!window.location.search.includes('debug=1')) return;
   (window as unknown as Record<string, unknown>).__chemMeta = {
     judgeBasis,
+    judgePracticeBasis,
     explainsConcentration,
     explainsCondition,
+    classifyAnswer,
+    nextProbe,
     kcsFor,
     stepsFor,
+    analyzeSubject,
     cohortStats,
     cohortRows: COHORT.map((c) => ({
       id: c.id,
       recallBasis: c.recallBasis,
       variantBasis: c.variantBasis,
     })),
+    practices: PRACTICES,
+    practiceById,
+    paper: PRESET_PAPER,
   };
 }

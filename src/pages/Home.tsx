@@ -110,7 +110,7 @@ export function Home({ sessions, settings, saveSettings, onStart, onResume, navi
                   检查单元掌握情况
                 </span>
                 <span className="mt-1 block text-[12px] text-ink-500 sm:text-[12.5px]">
-                  六步完整训练：自评 → 验证 → 对话 → 反思 → 报告 → 迁移
+                  五步训练 + 一次独立迁移：自评 → 验证 → 对话 → 反思 → 报告 → 迁移
                 </span>
               </span>
               <IconArrow className="h-4 w-4 shrink-0 text-ink-400 group-hover:text-brand-700" />

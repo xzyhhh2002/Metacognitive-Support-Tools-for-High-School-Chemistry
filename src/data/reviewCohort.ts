@@ -1,5 +1,7 @@
 import type { CohortRecord, ReviewCause } from '../types';
-import { judgeConditionBasis, judgeConcentrationBasis, missedCondition } from '../ai/review';
+import { missedCondition } from '../ai/review';
+import { judgePracticeBasis } from '../ai/basisJudge';
+import { practiceById } from './practice';
 
 /**
  * 「模拟班级」示例数据。
@@ -57,54 +59,52 @@ const Q3: Row[] = [
   { id: 'SIM-20', recallBasis: '氩气不参与反应，各组分浓度没变化，平衡不移动。', variantChoice: 'A', variantBasis: '体积减小，各组分浓度都变大，正向移动。', selfCause: 'reasoning' },
   { id: 'SIM-21', recallBasis: '压强变大，我觉得会向右移动，但选了 C。', variantChoice: 'C', variantBasis: '浓度增大，但我觉得不移动。', selfCause: 'reasoning' },
   { id: 'SIM-22', recallBasis: '当时觉得压强大了就是右移。', variantChoice: 'A', variantBasis: '压强大了就右移。', selfCause: 'concept' },
-  { id: 'SIM-23', recallBasis: '不确定，随便选的。', variantChoice: 'A', variantBasis: '浓度变大，向右。', selfCause: 'concept' },
-  { id: 'SIM-24', recallBasis: '恒容，浓度不变，不移动。', variantChoice: 'A', variantBasis: '体积减半，各组分浓度增大，平衡正向移动。', selfCause: 'condition' },
 ];
 
-/** 第 4 题：恒压充入氩气 → 变式为同一体系的「恒压充氩气」，正确答案 B */
+/** 第 4 题：恒容充入氩气（与第 3 题的恒压条件相对照，答案为 C） */
 const Q4: Row[] = [
-  { id: 'SIM-04-01', recallBasis: '我按恒容的思路做了，觉得浓度不变所以不移动。', variantChoice: 'B', variantBasis: '恒压时体积增大，各组分浓度减小，向逆反应方向移动。', selfCause: 'condition', quote: '我没注意到这题换成了恒压。' },
-  { id: 'SIM-04-02', recallBasis: '恒压下应该相当于减压，我选了逆反应方向。', variantChoice: 'B', variantBasis: '恒压时体积增大，各组分浓度减小，逆向移动。', selfCause: 'reasoning' },
-  { id: 'SIM-04-03', recallBasis: '压强变大，平衡右移。', variantChoice: 'A', variantBasis: '压强变大，平衡右移。', selfCause: 'concept' },
-  { id: 'SIM-04-04', recallBasis: '漏读了“恒压”两个字，当成恒容处理。', variantChoice: 'C', variantBasis: '各组分浓度没有变小，所以不移动。', selfCause: 'condition' },
-  { id: 'SIM-04-05', recallBasis: '恒压充惰性气体体积会变大，浓度变小，逆向。', variantChoice: 'B', variantBasis: '恒压容器体积变大，浓度减小，逆向移动。', selfCause: 'reasoning' },
-  { id: 'SIM-04-06', recallBasis: '没读清楚容器条件。', variantChoice: 'C', variantBasis: '浓度不变，平衡不移动。', selfCause: 'condition' },
+  { id: 'SIM-04-01', recallBasis: '我按恒压的思路做了，觉得体积会变大、浓度会变小。', variantChoice: 'B', variantBasis: '恒容时体积不变，所以浓度会变小，平衡逆向移动。', selfCause: 'condition', quote: '我没注意到这题换成了恒容。' },
+  { id: 'SIM-04-02', recallBasis: '恒容下充氩气，参与反应的气体浓度不变，平衡不移动。', variantChoice: 'C', variantBasis: '体积不变，各组分浓度不变，平衡不移动。', selfCause: 'condition' },
+  { id: 'SIM-04-03', recallBasis: '压强变大，平衡右移。', variantChoice: 'A', variantBasis: '压强变大，平衡右移。', selfCause: 'concept', quote: '压强增大，所以平衡右移。' },
+  { id: 'SIM-04-04', recallBasis: '漏读了“恒容”，当成恒压处理。', variantChoice: 'B', variantBasis: '体积增大，浓度减小，逆向移动。', selfCause: 'condition' },
+  { id: 'SIM-04-05', recallBasis: '恒容充惰性气体，浓度不变。', variantChoice: 'C', variantBasis: '体积不变，参与反应的气体浓度不变，平衡不移动。', selfCause: 'reasoning' },
+  { id: 'SIM-04-06', recallBasis: '没读清楚容器条件。', variantChoice: 'A', variantBasis: '总压增大，平衡向气体分子数少的方向移动。', selfCause: 'condition' },
   { id: 'SIM-04-07', recallBasis: '压强增大，平衡向气体分子数少的方向移动。', variantChoice: 'A', variantBasis: '压强增大，正向移动。', selfCause: 'concept' },
-  { id: 'SIM-04-08', recallBasis: '恒压时体积会变，浓度会变小，所以逆向。', variantChoice: 'B', variantBasis: '恒压时体积增大，浓度减小，逆向移动。', selfCause: 'reasoning' },
-  { id: 'SIM-04-09', recallBasis: '我漏看了恒压，按恒容选了不移动。', variantChoice: 'C', variantBasis: '浓度并没有减小，所以不移动。', selfCause: 'condition' },
-  { id: 'SIM-04-10', recallBasis: '记不清当时怎么想的。', variantChoice: 'A', variantBasis: '压强变大，右移。', selfCause: 'concept' },
-  { id: 'SIM-04-11', recallBasis: '恒压充气体积变大，相当于减压。', variantChoice: 'B', variantBasis: '恒压容器体积增大，各组分浓度都减小，向逆反应方向移动。', selfCause: 'reasoning' },
+  { id: 'SIM-04-08', recallBasis: '恒容时体积不变，浓度不变。', variantChoice: 'C', variantBasis: '体积不变，各组分浓度不变，所以平衡不移动。', selfCause: 'reasoning' },
+  { id: 'SIM-04-09', recallBasis: '我漏看了恒容，按恒压选了不移动。', variantChoice: 'C', variantBasis: '浓度并没有变小，所以不移动。', selfCause: 'condition' },
+  { id: 'SIM-04-10', recallBasis: '记不清当时怎么想的。', variantChoice: 'B', variantBasis: '体积变大，浓度变小。', selfCause: 'concept' },
+  { id: 'SIM-04-11', recallBasis: '恒容充气体积不变，相当于浓度不变。', variantChoice: 'C', variantBasis: '体积不变，参与反应的各气体浓度不变，平衡不移动。', selfCause: 'reasoning' },
   { id: 'SIM-04-12', recallBasis: '压强变大所以右移。', variantChoice: 'A', variantBasis: '压强变大，右移。', selfCause: 'concept' },
-  { id: 'SIM-04-13', recallBasis: '没注意恒压和恒容的区别。', variantChoice: 'C', variantBasis: '浓度没变，不移动。', selfCause: 'condition' },
-  { id: 'SIM-04-14', recallBasis: '恒压时体积增大，浓度减小，逆反应方向。', variantChoice: 'B', variantBasis: '恒压时体积增大，浓度减小，逆向移动。', selfCause: 'reasoning' },
-  { id: 'SIM-04-15', recallBasis: '漏读恒压，按压强增大处理了。', variantChoice: 'A', variantBasis: '压强增大，右移。', selfCause: 'condition' },
+  { id: 'SIM-04-13', recallBasis: '没注意恒压和恒容的区别。', variantChoice: 'B', variantBasis: '体积增大，浓度减小。', selfCause: 'condition' },
+  { id: 'SIM-04-14', recallBasis: '恒容时体积不变，浓度不变，平衡不移动。', variantChoice: 'C', variantBasis: '体积不变，各组分浓度不变。', selfCause: 'reasoning' },
+  { id: 'SIM-04-15', recallBasis: '漏读恒容，按压强增大处理了。', variantChoice: 'A', variantBasis: '压强增大，右移。', selfCause: 'condition' },
   { id: 'SIM-04-16', recallBasis: '不太确定，选了不移动。', variantChoice: 'C', variantBasis: '我只知道压强变大，浓度变没变说不好。', selfCause: 'concept' },
-  { id: 'SIM-04-17', recallBasis: '恒压时体积变大，浓度变小，逆向。', variantChoice: 'B', variantBasis: '恒压时体积增大，浓度减小，逆向移动。', selfCause: 'reasoning' },
-  { id: 'SIM-04-18', recallBasis: '没看清题目写的是恒压。', variantChoice: 'C', variantBasis: '浓度不变，不移动。', selfCause: 'condition' },
+  { id: 'SIM-04-17', recallBasis: '恒容充氩气，浓度不变。', variantChoice: 'C', variantBasis: '体积不变，浓度不变，平衡不移动。', selfCause: 'reasoning' },
+  { id: 'SIM-04-18', recallBasis: '没看清题目写的是恒容。', variantChoice: 'B', variantBasis: '体积变大，浓度变小。', selfCause: 'condition' },
   { id: 'SIM-04-19', recallBasis: '压强变大就右移。', variantChoice: 'A', variantBasis: '压强变大，右移。', selfCause: 'concept' },
-  { id: 'SIM-04-20', recallBasis: '恒压下体积增大，浓度减小，向逆反应方向。', variantChoice: 'B', variantBasis: '恒压时体积增大，各组分浓度减小，逆向移动。', selfCause: 'reasoning' },
+  { id: 'SIM-04-20', recallBasis: '恒容，体积不变，浓度不变。', variantChoice: 'C', variantBasis: '体积不变，参与反应的气体浓度不变，平衡不移动。', selfCause: 'reasoning' },
 ];
 
-/** 第 5 题：NO₂/N₂O₄ 颜色变化 → 变式为同体系的条件判断，正确答案 A */
+/** 第 5 题：升温后颜色变化（答案为 A：变深） */
 const Q5: Row[] = [
-  { id: 'SIM-05-01', recallBasis: '压缩体积浓度变大，颜色变深，选 A。', variantChoice: 'A', variantBasis: '压缩体积各组分浓度增大，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-02', recallBasis: '升温平衡逆向移动，NO₂ 增多，颜色变深。', variantChoice: 'B', variantBasis: '升温使平衡逆向移动，NO₂ 浓度增大。', selfCause: 'reasoning' },
-  { id: 'SIM-05-03', recallBasis: '我记得颜色只跟浓度有关。', variantChoice: 'A', variantBasis: '压缩体积浓度增大，颜色变深。', selfCause: 'concept' },
-  { id: 'SIM-05-04', recallBasis: '加了催化剂反应更快，颜色应该变深。', variantChoice: 'D', variantBasis: '催化剂让反应更快。', selfCause: 'concept' },
-  { id: 'SIM-05-05', recallBasis: '恒容压缩体积，浓度都变大。', variantChoice: 'A', variantBasis: '体积变小浓度变大，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-06', recallBasis: '我不确定颜色跟什么有关。', variantChoice: 'B', variantBasis: '升温颜色变深。', selfCause: 'concept' },
-  { id: 'SIM-05-07', recallBasis: '充入 N2O4 颜色变浅。', variantChoice: 'C', variantBasis: '充入生成物颜色变浅。', selfCause: 'condition' },
-  { id: 'SIM-05-08', recallBasis: '压缩体积浓度增大，颜色变深。', variantChoice: 'A', variantBasis: '体积减小浓度增大，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-09', recallBasis: '升温有利于吸热方向。', variantChoice: 'B', variantBasis: '升温逆向移动，NO₂ 增多。', selfCause: 'reasoning' },
-  { id: 'SIM-05-10', recallBasis: '没注意它是放热反应。', variantChoice: 'C', variantBasis: '充入 N2O4 颜色变浅。', selfCause: 'condition' },
-  { id: 'SIM-05-11', recallBasis: '压缩体积浓度变大。', variantChoice: 'A', variantBasis: '浓度变大，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-12', recallBasis: '我猜是升温。', variantChoice: 'B', variantBasis: '升温颜色变深。', selfCause: 'concept' },
-  { id: 'SIM-05-13', recallBasis: '颜色和浓度有关。', variantChoice: 'A', variantBasis: '浓度增大颜色变深。', selfCause: 'concept' },
-  { id: 'SIM-05-14', recallBasis: '没读懂题目问的是颜色。', variantChoice: 'D', variantBasis: '催化剂加快反应。', selfCause: 'condition' },
-  { id: 'SIM-05-15', recallBasis: '压缩体积各组分浓度都变大。', variantChoice: 'A', variantBasis: '体积减小，浓度增大，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-16', recallBasis: '升温平衡逆向，NO₂ 变多。', variantChoice: 'B', variantBasis: '升温逆向移动，NO₂ 增多，颜色变深。', selfCause: 'reasoning' },
-  { id: 'SIM-05-17', recallBasis: '不确定。', variantChoice: 'C', variantBasis: '充入 N2O4。', selfCause: 'concept' },
-  { id: 'SIM-05-18', recallBasis: '漏看了“恒容”和“放热”。', variantChoice: 'D', variantBasis: '催化剂。', selfCause: 'condition' },
+  { id: 'SIM-05-01', recallBasis: '升温平衡向吸热方向移动，NO₂ 增多，颜色变深。', variantChoice: 'A', variantBasis: '升温使平衡逆向移动，NO₂ 浓度增大，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-02', recallBasis: '我记得颜色只跟浓度有关。', variantChoice: 'A', variantBasis: '升温后 NO₂ 浓度增大，颜色变深。', selfCause: 'concept' },
+  { id: 'SIM-05-03', recallBasis: '升温反应更快，颜色应该变浅。', variantChoice: 'B', variantBasis: '升温使平衡正向移动，NO₂ 减少，颜色变浅。', selfCause: 'concept', quote: '升温不是让反应更快吗？' },
+  { id: 'SIM-05-04', recallBasis: '没注意是放热反应。', variantChoice: 'B', variantBasis: '升温正向移动，颜色变浅。', selfCause: 'condition' },
+  { id: 'SIM-05-05', recallBasis: '升温平衡向吸热方向移动，这里逆反应吸热。', variantChoice: 'A', variantBasis: '升温逆移，NO₂ 增多，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-06', recallBasis: '我不确定颜色跟什么有关。', variantChoice: 'C', variantBasis: '颜色不变。', selfCause: 'concept' },
+  { id: 'SIM-05-07', recallBasis: '只记得升温速率变快。', variantChoice: 'D', variantBasis: '无法判断。', selfCause: 'concept' },
+  { id: 'SIM-05-08', recallBasis: '升温向吸热方向移动。', variantChoice: 'A', variantBasis: '平衡逆向移动，NO₂ 浓度增大，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-09', recallBasis: '升温有利于吸热方向。', variantChoice: 'A', variantBasis: '逆反应吸热，升温逆移，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-10', recallBasis: '没注意它是放热反应。', variantChoice: 'B', variantBasis: '升温正向移动，颜色变浅。', selfCause: 'condition', quote: '忘了看 ΔH。' },
+  { id: 'SIM-05-11', recallBasis: '升温后 NO₂ 会变多。', variantChoice: 'A', variantBasis: '升温逆移，NO₂ 浓度增大，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-12', recallBasis: '我猜是升温。', variantChoice: 'B', variantBasis: '升温颜色变浅。', selfCause: 'concept' },
+  { id: 'SIM-05-13', recallBasis: '颜色和 NO₂ 浓度有关。', variantChoice: 'A', variantBasis: '升温后 NO₂ 浓度增大，颜色变深。', selfCause: 'concept' },
+  { id: 'SIM-05-14', recallBasis: '没读懂题目问的是重新平衡后。', variantChoice: 'C', variantBasis: '温度变了颜色不变。', selfCause: 'condition' },
+  { id: 'SIM-05-15', recallBasis: '放热反应升温向逆方向移动。', variantChoice: 'A', variantBasis: '升温逆移，NO₂ 增多，颜色变深。', selfCause: 'reasoning' },
+  { id: 'SIM-05-16', recallBasis: '升温平衡正向移动，颜色变浅。', variantChoice: 'B', variantBasis: '升温正移，NO₂ 减少，颜色变浅。', selfCause: 'concept' },
+  { id: 'SIM-05-17', recallBasis: '不确定。', variantChoice: 'C', variantBasis: '颜色不变。', selfCause: 'concept' },
+  { id: 'SIM-05-18', recallBasis: '漏看了“放热”和“恒容”。', variantChoice: 'B', variantBasis: '升温颜色变浅。', selfCause: 'condition' },
 ];
 
 export const COHORT_BY_QUESTION: Record<number, CohortRecord[]> = {
@@ -127,7 +127,8 @@ export interface CohortStats {
   /** 理由明确与事实相反 */
   basisOpposite: number;
   /** 理由依据不足（只提压强 / 含糊） */
-  basisVague: number;
+  basisIncomplete: number;
+  basisUncertain: number;
   /** 理由说清 */
   basisClear: number;
   /**
@@ -148,11 +149,11 @@ export interface CohortStats {
 /** 每道题各自做的是哪个变式、正确答案是什么——不能全按 A 判 */
 export const VARIANT_BY_QUESTION: Record<
   number,
-  { label: string; answer: string; basis: 'concentration' | 'condition' }
+  { label: string; answer: string; basis: 'concentration' | 'condition'; practiceId: string }
 > = {
-  3: { label: '压缩体积（选 A）', answer: 'A', basis: 'concentration' },
-  4: { label: '恒压充氩气（选 B）', answer: 'B', basis: 'condition' },
-  5: { label: 'NO₂/N₂O₄ 条件判断（选 A）', answer: 'A', basis: 'concentration' },
+  3: { label: '压缩体积（选 A）', answer: 'A', basis: 'concentration', practiceId: 'p-concentration-judge' },
+  4: { label: '恒容充氩气（选 C）', answer: 'C', basis: 'condition', practiceId: 'p-condition-reverse' },
+  5: { label: '升温后颜色变化（选 A）', answer: 'A', basis: 'condition', practiceId: 'p-temperature-color' },
 };
 
 export function cohortStats(questionNo = 3): CohortStats {
@@ -161,12 +162,11 @@ export function cohortStats(questionNo = 3): CohortStats {
     label: '未设置',
     answer: 'A',
     basis: 'concentration' as const,
+    practiceId: '',
   };
+  const practice = practiceById(meta.practiceId);
   const verdictOf = (r: CohortRecord) =>
-    (meta.basis === 'condition'
-      ? judgeConditionBasis(r.variantBasis)
-      : judgeConcentrationBasis(r.variantBasis)
-    ).verdict;
+    practice ? judgePracticeBasis(practice, r.variantBasis).verdict : ('uncertain' as const);
 
   const causes: Record<ReviewCause, number> = { condition: 0, concentration: 0, concept: 0, reasoning: 0 };
   for (const r of rows) {
@@ -185,7 +185,8 @@ export function cohortStats(questionNo = 3): CohortStats {
     missedCondition: rows.filter((r) => missedCondition(r.recallBasis)).length,
     optionCorrect: rows.filter((r) => r.variantChoice === meta.answer).length,
     basisOpposite: rows.filter((r) => verdictOf(r) === 'opposite').length,
-    basisVague: rows.filter((r) => verdictOf(r) === 'vague').length,
+    basisIncomplete: rows.filter((r) => verdictOf(r) === 'incomplete').length,
+    basisUncertain: rows.filter((r) => verdictOf(r) === 'uncertain').length,
     basisClear: rows.filter((r) => verdictOf(r) === 'clear').length,
     sameWrongBoth,
     causes,

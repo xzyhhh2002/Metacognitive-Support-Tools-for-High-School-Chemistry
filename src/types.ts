@@ -314,6 +314,8 @@ export interface ReviewSubject {
   };
   /** 该题在题库中是否有匹配练习 */
   hasPractice: boolean;
+  /** 预置试卷按卡点显式派发的变式；列表图例与实际派题共用 */
+  practices?: Record<string, string>;
 }
 
 /** 一、我当时怎么选 */
@@ -356,6 +358,8 @@ export interface ReviewDialogue {
   turns: ReviewTurn[];
   /** 已经回答的学生轮数，用于推进预设追问 */
   answers: number;
+  /** 自报错因的验证结果：与学生回答是否一致 */
+  verified?: 'consistent' | 'contradicted' | 'unclear';
   finishedAt?: string;
 }
 
@@ -375,9 +379,13 @@ export interface ReviewPracticeAttempt {
   choice: string;
   basis: string;
   correct: boolean;
-  /** 理由判定：clear / opposite / vague / empty */
-  basisVerdict: 'clear' | 'opposite' | 'vague' | 'empty';
-  /** 是否为看过“再检查一步”提示之后的改写 */
+  /** 理由判定：clear / opposite / incomplete / uncertain */
+  basisVerdict: 'clear' | 'opposite' | 'incomplete' | 'uncertain';
+  /** 作答前的信心判断 */
+  confidence?: 'sure' | 'maybe' | 'unsure';
+  /** 这次作答实际用的变式 id，教师端按它取答案与判定规则 */
+  practiceId?: string;
+  /** 是否为看过“再提示一步”之后的改写 */
   afterHint: boolean;
   submittedAt: string;
 }
@@ -408,6 +416,8 @@ export interface ReviewRecord {
   };
   /** 全部作答留档：首次独立作答 + 提示后的改写。教师端取第一条作为独立表现。 */
   practiceAttempts?: ReviewPracticeAttempt[];
+  /** 学生看完对照后写下的下一次检查策略 */
+  strategy?: string;
 }
 
 /** 模拟班级的一条匿名记录：只存原始文字与选项，结论由同一个规则实时算出 */

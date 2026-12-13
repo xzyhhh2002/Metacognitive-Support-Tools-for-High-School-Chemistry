@@ -113,7 +113,7 @@ export const equilibriumQuestions: Question[] = [
     kind: 'concept',
     type: 'single',
     difficulty: 2,
-    stem: '反应 Fe(s) + 4H₂O(g) ⇌ Fe₃O₄(s) + 4H₂(g) 的平衡常数表达式是',
+    stem: '反应 3Fe(s) + 4H₂O(g) ⇌ Fe₃O₄(s) + 4H₂(g) 的平衡常数表达式是',
     options: [
       { key: 'A', text: 'K = c⁴(H₂) / c⁴(H₂O)' },
       { key: 'B', text: 'K = [c(Fe₃O₄)·c⁴(H₂)] / [c(Fe)·c⁴(H₂O)]' },

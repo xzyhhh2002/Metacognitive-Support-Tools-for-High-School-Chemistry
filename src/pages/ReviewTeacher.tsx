@@ -530,9 +530,9 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
             />
             <Metric
               label="理由依据不足"
-              value={stats.basisVague}
+              value={stats.basisIncomplete}
               total={stats.participants}
-              metricId="basis-vague"
+              metricId="basis-incomplete"
               hint="只提压强或含糊"
             />
           </div>
@@ -602,16 +602,22 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                 {openQuote ? '收起' : '查看理由'}
               </button>
             </div>
-            {openQuote && firstQuote ? (
-              <div className="mt-2">
-                <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
-                  <span className="num">{firstQuote.id}</span>
-                  <span>原话照录，未做改写</span>
+            {openQuote ? (
+              firstQuote ? (
+                <div className="mt-2">
+                  <div className="mb-1 flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
+                    <span className="num">{firstQuote.id}</span>
+                    <span>原话照录，未做改写</span>
+                  </div>
+                  <p className="quote-rule text-[15px]" data-role="quote-text">
+                    “{firstQuote.text}”
+                  </p>
                 </div>
-                <p className="quote-rule text-[15px]" data-role="quote-text">
-                  “{firstQuote.text}”
+              ) : (
+                <p className="mt-2 text-[11.5px] text-ink-500" data-role="quote-empty">
+                  这道题的模拟数据里没有带学生原话的记录。
                 </p>
-              </div>
+              )
             ) : (
               <p className="mt-2 text-[11.5px] text-ink-500">原话照录，未做改写；编号可回溯，但不对应任何身份信息。</p>
             )}
@@ -643,6 +649,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                   <th className="py-2 font-medium">变式</th>
                   <th className="py-2 font-medium">首次选项</th>
                   <th className="py-2 font-medium">首次理由</th>
+                  <th className="py-2 font-medium">信心</th>
                   <th className="py-2 font-medium">改写</th>
                 </tr>
               </thead>
@@ -677,8 +684,19 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                             ? '说清'
                             : first.basisVerdict === 'opposite'
                               ? '与事实相反'
-                              : '依据不足'
+                              : first.basisVerdict === 'incomplete'
+                                ? '依据不足'
+                                : '无法判断'
                           : '—'}
+                      </td>
+                      <td className="py-2" data-role={`local-confidence-${r.id}`}>
+                        {first?.confidence
+                          ? first.confidence === 'sure'
+                            ? '有把握'
+                            : first.confidence === 'maybe'
+                              ? '大致知道'
+                              : '不确定'
+                          : '未记录'}
                       </td>
                       <td className="py-2">{attempts > 1 ? `${attempts - 1} 次` : '—'}</td>
                     </tr>
@@ -687,6 +705,103 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
               </tbody>
             </table>
           </div>
+        )}
+      </Card>
+
+      {/* 自我判断与独立表现 */}
+      <Card className="mt-4 p-5" data-role="calibration-card">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-semibold text-ink-800">自我判断与独立表现</h3>
+          <Badge tone="muted">仅本机记录</Badge>
+        </div>
+        <p className="mt-1 text-[11px] text-ink-500">
+          只统计这台浏览器里真实留下的记录；缺少信心判断的显示「未记录」，不做推算。
+        </p>
+        {local.length === 0 ? (
+          <p className="mt-3 text-sm text-ink-500">还没有记录。</p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[520px] text-left text-xs">
+              <thead className="text-ink-500">
+                <tr className="border-b border-line">
+                  <th className="py-2 font-medium">自我判断</th>
+                  <th className="py-2 font-medium">独立表现</th>
+                  <th className="py-2 font-medium">条数</th>
+                  <th className="py-2 font-medium">建议关注</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(() => {
+                  const rows = local.map((r) => {
+                    const first = r.practiceAttempts?.[0];
+                    const conf = first?.confidence;
+                    const perf = !first
+                      ? '无作答'
+                      : first.correct && first.basisVerdict === 'clear'
+                        ? '选项与理由均成立'
+                        : first.correct
+                          ? '选项正确但理由有误'
+                          : '选项错误';
+                    return { conf, perf };
+                  });
+                  const buckets = new Map<string, number>();
+                  for (const r of rows) {
+                    const key = `${r.conf ?? 'none'}|${r.perf}`;
+                    buckets.set(key, (buckets.get(key) ?? 0) + 1);
+                  }
+                  return [...buckets.entries()].map(([key, count]) => {
+                    const [conf, perf] = key.split('|');
+                    const confLabel =
+                      conf === 'sure' ? '有把握' : conf === 'maybe' ? '大致知道' : conf === 'unsure' ? '不确定' : '未记录';
+                    const advice =
+                      conf === 'none'
+                        ? '补记信心判断'
+                        : conf === 'sure' && perf === '选项与理由均成立'
+                          ? '检查能否继续迁移'
+                          : conf === 'sure'
+                            ? '可能存在未察觉的理解困难'
+                            : conf === 'unsure' && perf === '选项与理由均成立'
+                              ? '可关注对自身掌握程度的判断'
+                              : '可能需要进一步教学支持';
+                    return (
+                      <tr key={key} className="border-b border-line/60" data-role="calibration-row">
+                        <td className="py-2">{confLabel}</td>
+                        <td className="py-2">{perf}</td>
+                        <td className="py-2 num">{count}</td>
+                        <td className="py-2 text-ink-500">{advice}</td>
+                      </tr>
+                    );
+                  });
+                })()}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+
+      {/* 本机匿名理由 */}
+      <Card className="mt-4 p-5" data-role="local-reasons">
+        <h3 className="text-sm font-semibold text-ink-800">本机记录里的学生原话</h3>
+        {local.length === 0 ? (
+          <p className="mt-2 text-sm text-ink-500">还没有记录。</p>
+        ) : (
+          <ul className="mt-3 space-y-3">
+            {local.slice(0, 5).map((r) => (
+              <li key={r.id} className="border-l-2 border-brand-600 pl-3">
+                <div className="text-[11px] text-ink-500">
+                  {r.id} · 首次理由判定：
+                  {r.practiceAttempts?.[0]?.basisVerdict === 'clear'
+                    ? '说清'
+                    : r.practiceAttempts?.[0]?.basisVerdict === 'opposite'
+                      ? '与事实相反'
+                      : r.practiceAttempts?.[0]?.basisVerdict === 'incomplete'
+                        ? '依据不足'
+                        : '无法判断'}
+                </div>
+                <p className="mt-1 text-[13.5px] text-ink-800">“{r.practiceAttempts?.[0]?.basis ?? '（无）'}”</p>
+              </li>
+            ))}
+          </ul>
         )}
       </Card>
 

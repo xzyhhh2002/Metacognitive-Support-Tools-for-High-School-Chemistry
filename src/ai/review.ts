@@ -24,7 +24,7 @@ const DIRECTION_RE = /向右|右移|正向|正反应方向|向左|左移|逆向|
 
 export const BRANCH_LABEL: Record<ReviewBranch, string> = {
   'reason-error': '分支 A · 记住了答案，理由对不上',
-  'condition-missed': '分支 B · 概念清楚，原题漏读条件',
+  'condition-missed': '分支 B · 你提到漏读了条件，先验证一下',
   clear: '分支 C · 判断和理由都成立',
   unclear: '分支 D · 按你的原话接着问',
 };
@@ -336,3 +336,114 @@ export const CAUSE_LABEL: Record<ReviewCause, string> = {
   concept: '概念理解',
   reasoning: '推理步骤',
 };
+/* ------------------------------------------------------------------ */
+/* 追问的动态调整（P1-02）                                              */
+/* ------------------------------------------------------------------ */
+
+export type AnswerSignal =
+  | 'consistent' // 说清了“体积/浓度不变”这类与题目一致的关键点
+  | 'contradicts' // 说出了与题目相反的变化
+  | 'pressure-only' // 只谈总压，没落到浓度
+  | 'hedge' // 明确表示不确定
+  | 'other';
+
+const HEDGE_RE = /不确定|不清楚|说不好|不知道|记不清|可能|大概|也许/;
+const SAME_RE = /不变|没有变|没变|不移动/;
+const UP_RE = /(浓度|压强|总压).*(增大|变大|升高|变大)|(增大|变大).*(浓度)/;
+const PRESSURE_ONLY_RE = /压强|总压|压力/;
+
+/** 看学生这一轮回答落在哪一类，用于决定下一问 */
+export function classifyAnswer(text: string): AnswerSignal {
+  const t = text.trim();
+  if (!t) return 'hedge';
+  if (HEDGE_RE.test(t)) return 'hedge';
+  if (SAME_RE.test(t) && /体积|浓度|物质的量/.test(t)) return 'consistent';
+  if (UP_RE.test(t) && !SAME_RE.test(t)) return 'contradicts';
+  if (PRESSURE_ONLY_RE.test(t) && !CONCENTRATION_RE.test(t)) return 'pressure-only';
+  return 'other';
+}
+
+/**
+ * 下一问：先看学生刚才说了什么，再决定问什么。
+ * - 自报漏读条件的学生，第一轮回答用来验证这个假设；
+ * - 回答暴露概念错误时，转入概念追问，而不是继续问读题习惯；
+ * - 说不清时给一个更小的台阶；
+ * - 超过 3 轮就收束，避免来回重复。
+ */
+export function nextProbe(
+  topic: ReviewTopic,
+  branch: ReviewBranch,
+  profile: SubjectProfile,
+  studentText: string,
+  index: number,
+  basis = '',
+): { text: string; closing: boolean; signal: AnswerSignal; verified?: 'consistent' | 'contradicted' | 'unclear' } {
+  const signal = classifyAnswer(studentText);
+  const noun = subjectNoun(profile);
+
+  if (index >= 3) {
+    return {
+      text: '先停在这里。把你这几轮的说法和练习题放在一起看，比我继续问更有用。',
+      closing: true,
+      signal,
+      verified: signal === 'consistent' ? 'consistent' : signal === 'contradicts' ? 'contradicted' : 'unclear',
+    };
+  }
+
+  if (branch === 'condition-missed') {
+    if (signal === 'consistent') {
+      return {
+        text: `这一步说清了。那这道题的「${profile.condition}」，具体限制了哪个量不变？`,
+        closing: false,
+        signal,
+        verified: 'consistent',
+      };
+    }
+    if (signal === 'contradicts') {
+      return {
+        text: '你说浓度会变大——容器体积并没有变，多出来的是不参与反应的气体，那浓度为什么会变大？',
+        closing: false,
+        signal,
+        verified: 'contradicted',
+      };
+    }
+    if (signal === 'pressure-only') {
+      return {
+        text: `总压确实变了。要判断平衡，需要落到 ${noun} 的浓度上：它的物质的量和体积各变了吗？`,
+        closing: false,
+        signal,
+        verified: 'unclear',
+      };
+    }
+    if (signal === 'hedge') {
+      return {
+        text: '没关系。先看一个更小的点：保持体积不变，充入氩气后，氮气的物质的量变了吗？',
+        closing: false,
+        signal,
+        verified: 'unclear',
+      };
+    }
+    return {
+      text: `回到题干：这次改变的是容器条件，还是参与反应气体的量？${noun} 的浓度跟着变了吗？`,
+      closing: false,
+      signal,
+      verified: 'unclear',
+    };
+  }
+
+  if (signal === 'hedge') {
+    return {
+      text: '说不清也可以。先挑一个你比较有把握的量：体积、浓度、还是平衡方向？',
+      closing: false,
+      signal,
+    };
+  }
+  if (signal === 'contradicts') {
+    return {
+      text: `你刚才说的变化方向和题目条件对不上。再核对一次：${noun} 的浓度到底是变大还是变小？`,
+      closing: false,
+      signal,
+    };
+  }
+  return { ...probeAt(topic, branch, profile, index, basis), signal };
+}

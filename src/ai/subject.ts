@@ -220,11 +220,11 @@ export interface KcOption {
 
 const KC_BY_TOPIC: Record<ReviewTopic, KcOption[]> = {
   'inert-v': [
-    { id: 'eq-shift', name: '浓度对平衡的影响', summary: '判断依据是各组分浓度，不是总压强' },
-    { id: 'eq-rate-vs-shift', name: '速率变化与平衡移动的区分', summary: '恒容充惰性气体：速率不变、平衡不移动' },
+    { id: 'eq-shift', name: '浓度对平衡的影响', summary: '判断平衡移动，先看参与反应气体的浓度' },
+    { id: 'eq-rate-vs-shift', name: '速率变化与平衡移动的区分', summary: '速率变化不等于平衡移动' },
   ],
   'inert-p': [
-    { id: 'eq-shift', name: '压强对平衡的影响', summary: '恒压充惰性气体相当于减压' },
+    { id: 'eq-shift', name: '压强对平衡的影响', summary: '先判断体积怎么变，再落到浓度' },
     { id: 'eq-rate-vs-shift', name: '速率变化与平衡移动的区分', summary: '先看体积与浓度，再谈移动' },
   ],
   volume: [
@@ -232,7 +232,7 @@ const KC_BY_TOPIC: Record<ReviewTopic, KcOption[]> = {
     { id: 'eq-qk', name: '浓度商 Q 与平衡常数 K', summary: '比较 Q 与 K 判断移动方向' },
   ],
   temperature: [
-    { id: 'eq-shift', name: '温度对平衡的影响', summary: '升温向吸热方向移动' },
+    { id: 'eq-shift', name: '温度对平衡的影响', summary: '温度改变会同时影响速率与平衡' },
     { id: 'eq-k-meaning', name: '平衡常数与温度的关系', summary: 'K 只随温度改变' },
   ],
   qk: [
