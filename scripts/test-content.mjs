@@ -72,7 +72,7 @@ const result = await ev(`(async () => {
     }
   }
   const q7 = paper.find((p) => p.no === 7);
-  ok('第7题答案为 21.8 (C)', q7.answer === 'C' && q7.options.find((o) => o.key === 'C').text === '21.8', q7);
+  ok('第7题答案为 4.0 (B)', q7.answer === 'B' && q7.options.find((o) => o.key === 'B').text === '4.0', q7);
 
   /* 2. 每道变式的答案都在选项里 */
   for (const p of q.practices) {
@@ -97,12 +97,15 @@ const result = await ev(`(async () => {
     ['p-condition-compare', '体积增大，浓度增大，平衡正向移动', 'opposite'],
     ['p-temperature-color', '升温向吸热方向移动，NO₂ 增多，颜色变深', 'clear'],
     ['p-temperature-color', '升温平衡正向移动，NO₂ 减少，颜色变浅', 'opposite'],
-    ['p-kcalc', '先算平衡浓度 0.03，再代入 K 得 21.8', 'clear'],
-    ['p-kcalc', 'K = 0.14/0.10 = 1.4', 'opposite'],
-    ['p-state-judge', '平均相对分子质量不再改变，因为正反应速率和逆反应速率都为零。', 'opposite'],
-    ['p-state-judge', '正逆反应速率相等且不为零，所以平均相对分子质量不再改变。', 'clear'],
-    ['p-kcalc', '平衡浓度是0.10，K=0.14²/0.10²=1.96。', 'opposite'],
-    ['p-kcalc', 'H₂、I₂ 各消耗 0.07，平衡浓度 0.03，K 约 21.8。', 'clear'],
+    ['p-kcalc-legacy', '先算平衡浓度 0.03，再代入 K 得 21.8', 'clear'],
+    ['p-kcalc-legacy', 'K = 0.14/0.10 = 1.4', 'opposite'],
+    ['p-state-judge', '正反应速率和逆反应速率均为零，所以达到平衡。', 'opposite'],
+    ['p-state-judge', '各组分浓度不再随时间改变。', 'clear'],
+    ['p-state-judge', '压强不再改变，说明达到平衡。', 'opposite'],
+    ['p-state-judge', '各组分浓度不再变化，所以达到平衡。', 'clear'],
+    ['p-kcalc', '各消耗 0.10，平衡浓度 0.10，K = 4.0。', 'clear'],
+    ['p-kcalc', '初始浓度 0.20，直接代入 K = 0.20²/0.20² = 1。', 'opposite'],
+    ['p-kcalc', '各消耗 0.10，平衡浓度 0.10，K = 4.0。', 'clear'],
     ['p-industry', '增大压强后平衡向气体分子数增多的方向移动，所以氨的产率提高。', 'opposite'],
     ['p-industry', '加压使平衡向气体分子数减少的方向移动，氨的产率提高。', 'clear'],
     ['p-kexpr', '固体不写入表达式，气态生成物在分子、反应物在分母。', 'clear'],

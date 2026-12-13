@@ -56,6 +56,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
   const [view, setView] = useState<'summary' | 'paper'>('summary');
   const [no, setNo] = useState(3);
   const stats = useMemo(() => cohortStats(no), [no]);
+  const hasStats = QUESTION_STATS_AVAILABLE.includes(no);
   const question = paperQuestion(no);
   const local = useMemo(() => loadReviews().filter((r) => r.stage === 'done'), []);
   const [openQuote, setOpenQuote] = useState(false);
@@ -455,12 +456,20 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
         <div className="min-w-0">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
             <span className="num text-[26px] leading-none text-ink-900" data-role="teacher-no">第 {no} 题</span>
-            <span className="chip bg-amber-50 text-amber-900" data-role="stats-chip">
-              模拟班级 · {stats.participants} 人参与
-            </span>
-            <span className="chip text-ink-600" data-role="variant-chip">
-              本题变式：{stats.variantLabel}
-            </span>
+            {hasStats ? (
+              <>
+                <span className="chip bg-amber-50 text-amber-900" data-role="stats-chip">
+                  模拟班级 · {stats.participants} 人参与
+                </span>
+                <span className="chip text-ink-600" data-role="variant-chip">
+                  本题变式：{stats.variantLabel}
+                </span>
+              </>
+            ) : (
+              <span className="chip text-ink-500" data-role="no-cohort">
+                该题暂无模拟班级数据
+              </span>
+            )}
           </div>
           {question && (
             <p className="book-sm mt-2 line-clamp-2 max-w-2xl" data-role="teacher-stem">

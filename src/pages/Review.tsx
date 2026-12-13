@@ -37,7 +37,7 @@ const CUSTOM_STEP = 'custom';
 
 function stageIndex(stage: ReviewRecord['stage']): number {
   const i = STAGE_ORDER.indexOf(stage);
-  if (i <= 1) return Math.max(0, i);
+  if (i <= 1) return 0; // capture/recall 都算第 1 步「还原想法」
   return Math.min(i - 1, 4);
 }
 
@@ -471,7 +471,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     value={basis}
                     disabled={basisUnknown}
                     onChange={(e) => setBasis(e.target.value)}
-                    placeholder="例如：压强增大，所以平衡右移"
+                    placeholder="用你当时脑子里的话写，不必改成标准答案"
                   />
                 </Field>
               </div>

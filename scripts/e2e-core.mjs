@@ -134,8 +134,8 @@ await step('第 7 题：能选到 21.8，并给出正确解析', async () => {
     // 变式题面里应能选到 21.8
   }
   await click('variant-confidence-sure');
-  await click('variant-choice-C');
-  await setValue('variant-basis', '先算平衡浓度 0.03，再代入 K 得 21.8');
+  await click('variant-choice-B');
+  await setValue('variant-basis', '各消耗 0.10，平衡浓度 0.10，K = 4.0');
   await click('variant-submit');
   await waitFor(has('result-basis'), '结果');
   const basis = await ev(text('result-basis'));

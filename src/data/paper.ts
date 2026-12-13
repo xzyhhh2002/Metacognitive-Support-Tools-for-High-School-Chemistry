@@ -37,18 +37,18 @@ export const PRESET_PAPER = {
   questions: [
     {
       no: 1,
-      stem: '一定条件下，对于可逆反应 N₂(g) + 3H₂(g) ⇌ 2NH₃(g)，下列叙述中能说明反应已达到平衡状态的是',
+      stem: '一定温度下，在恒容密闭容器中进行反应 H₂(g) + I₂(g) ⇌ 2HI(g)。下列叙述中能说明反应已达到平衡状态的是',
       options: [
-        { key: 'A', text: '容器内 N₂、H₂、NH₃ 的浓度之比为 1∶3∶2' },
-        { key: 'B', text: '单位时间内生成 1 mol N₂ 的同时生成 3 mol H₂' },
-        { key: 'C', text: '容器内混合气体的平均相对分子质量不再改变' },
-        { key: 'D', text: '正反应速率与逆反应速率均为零' },
+        { key: 'A', text: '容器内压强不再随时间改变' },
+        { key: 'B', text: '混合气体的平均摩尔质量不再改变' },
+        { key: 'C', text: '各组分浓度不再随时间改变' },
+        { key: 'D', text: '单位时间内生成 1 mol H₂ 的同时消耗 1 mol I₂' },
       ],
-      conditions: ['一定条件', '恒容', '可逆反应'],
+      conditions: ['一定温度', '恒容密闭容器', '反应前后气体分子数不变'],
       linkedQuestionId: 'eq-c1',
       kcIds: ['eq-state'],
       answer: 'C',
-      focus: '平衡状态的判据：变量不再改变，而不是比例等于系数比',
+      focus: '平衡判据：变量不再改变；Δn=0 时压强与平均摩尔质量不能作判据',
       practices: {
         concept: 'p-state-judge',
         condition: 'p-state-judge',
@@ -160,17 +160,17 @@ export const PRESET_PAPER = {
     },
     {
       no: 7,
-      stem: '一定温度下，在恒容密闭容器中进行反应 H₂(g) + I₂(g) ⇌ 2HI(g)。起始时 c(H₂) = c(I₂) = 0.10 mol·L⁻¹，起始时无 HI，平衡时 c(HI) = 0.14 mol·L⁻¹。该温度下的平衡常数 K 约为',
+      stem: '一定温度下，在恒容密闭容器中进行反应 H₂(g) + I₂(g) ⇌ 2HI(g)。起始时 c(H₂) = c(I₂) = 0.20 mol·L⁻¹，起始时无 HI，平衡时 c(HI) = 0.20 mol·L⁻¹。该温度下的平衡常数 K 约为',
       options: [
-        { key: 'A', text: '1.4' },
-        { key: 'B', text: '11.7' },
-        { key: 'C', text: '21.8' },
-        { key: 'D', text: '0.085' },
+        { key: 'A', text: '2.0' },
+        { key: 'B', text: '4.0' },
+        { key: 'C', text: '8.0' },
+        { key: 'D', text: '0.25' },
       ],
       conditions: ['一定温度', '恒容', '起始浓度已知', '起始无 HI'],
       linkedQuestionId: 'eq-e3',
       kcIds: ['eq-kcalc', 'eq-conversion'],
-      answer: 'C',
+      answer: 'B',
       focus: '三段式与 K 的计算',
       practices: {
         concept: 'p-kcalc',
@@ -214,6 +214,6 @@ export function paperQuestion(no: number): PaperQuestion | undefined {
 /** 卷面上有多少题能在题库里找到匹配练习 */
 export function paperCoverage() {
   const total = PRESET_PAPER.questions.length;
-  const linked = PRESET_PAPER.questions.filter((q) => !!q.linkedQuestionId).length;
+  const linked = PRESET_PAPER.questions.filter((q) => !!q.practices && Object.keys(q.practices).length > 0).length;
   return { total, linked, unlinked: total - linked };
 }
