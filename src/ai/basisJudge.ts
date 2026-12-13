@@ -202,6 +202,19 @@ function judgeReasoning(spec: JudgementSpec, text: string): BasisResult {
   if (mis) {
     return { verdict: 'opposite', label: `这句话和事实相反：${mis.label}`, needsCheck: true, stated: [] };
   }
+  const contra = spec.contradictions?.find((m) => m.re.test(t));
+  if (contra) {
+    return { verdict: 'opposite', label: `这句话和事实相反：${contra.label}`, needsCheck: true, stated: [] };
+  }
+  const badNum = spec.forbiddenNumbers?.find((n) => t.includes(n));
+  if (badNum) {
+    return {
+      verdict: 'opposite',
+      label: `这里的数值和正确答案冲突（${badNum}）。先核对消耗量与平衡浓度，再代入 K。`,
+      needsCheck: true,
+      stated: [],
+    };
+  }
   const groups = spec.mustMention ?? [];
   const hit = groups.filter((g) => g.some((w) => t.includes(w))).length;
   const need = spec.minGroups ?? 2;

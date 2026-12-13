@@ -190,10 +190,10 @@ const STEPS_BY_TOPIC: Record<ReviewTopic, StepOption[]> = {
     { id: 't4', label: '区分“速率变快”和“平衡移动”' },
   ],
   qk: [
-    { id: 'q1', label: '写出平衡常数表达式' },
-    { id: 'q2', label: '按给定浓度计算浓度商 Q' },
-    { id: 'q3', label: '比较 Q 与 K 的大小' },
-    { id: 'q4', label: '判断平衡移动方向' },
+    { id: 'q1', label: '确认反应体系、温度与已知量' },
+    { id: 'q2', label: '写出表达式或列出变化量' },
+    { id: 'q3', label: '代入数值并计算' },
+    { id: 'q4', label: '检查单位、指数与数量级' },
   ],
   dilution: [
     { id: 'd1', label: '确定用哪条关系式（如 c₁V₁ = c₂V₂）' },

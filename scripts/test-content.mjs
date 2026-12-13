@@ -99,6 +99,14 @@ const result = await ev(`(async () => {
     ['p-temperature-color', '升温平衡正向移动，NO₂ 减少，颜色变浅', 'opposite'],
     ['p-kcalc', '先算平衡浓度 0.03，再代入 K 得 21.8', 'clear'],
     ['p-kcalc', 'K = 0.14/0.10 = 1.4', 'opposite'],
+    ['p-state-judge', '平均相对分子质量不再改变，因为正反应速率和逆反应速率都为零。', 'opposite'],
+    ['p-state-judge', '正逆反应速率相等且不为零，所以平均相对分子质量不再改变。', 'clear'],
+    ['p-kcalc', '平衡浓度是0.10，K=0.14²/0.10²=1.96。', 'opposite'],
+    ['p-kcalc', 'H₂、I₂ 各消耗 0.07，平衡浓度 0.03，K 约 21.8。', 'clear'],
+    ['p-industry', '增大压强后平衡向气体分子数增多的方向移动，所以氨的产率提高。', 'opposite'],
+    ['p-industry', '加压使平衡向气体分子数减少的方向移动，氨的产率提高。', 'clear'],
+    ['p-kexpr', '固体不写入表达式，气态生成物在分子、反应物在分母。', 'clear'],
+    ['p-kexpr', '选 A。', 'uncertain'],
   ];
   for (const [id, text, want] of cases) {
     const got = J(id, text);

@@ -14,6 +14,7 @@ import {
   nextProbe,
   probeAt,
   resolveCause,
+  suggestCause,
 } from '../ai/review';
 import { getQuestion } from '../data';
 import { REVIEW_CASE_ID, REVIEW_SOURCE_ID } from '../data/review';
@@ -115,7 +116,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const profile = useMemo(() => analyzeSubject(subject), [subject]);
   const topicKcs = useMemo(() => kcsFor(profile.topic), [profile.topic]);
   const cause: ReviewCause | null = record.diagnosis
-    ? resolveCause(record.diagnosis, branch, recall?.basis ?? '')
+    ? resolveCause(record.diagnosis, branch, recall?.basis ?? '', dialogue?.verified)
     : null;
   const practice: PracticeItem | null = cause ? pickPracticeFor(profile.topic, cause, subject.practices) : null;
   const practiceJudged = practice ? judgePracticeBasis(practice, practiceResult?.basis ?? '') : null;
@@ -199,7 +200,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const confirmDiagnosis = (d: ReviewDiagnosis) => {
     if (!recall) return;
     const stuck = stepLabel(profile.topic, recall.hardestStep, recall.hardestNote);
-    const c = resolveCause(d, branch, recall.basis);
+    const c = resolveCause(d, branch, recall.basis, dialogue?.verified);
     const picked = pickPracticeFor(profile.topic, c, subject.practices);
     persist({
       ...record,
@@ -708,6 +709,15 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
               ) : (
                 <div className="mt-5">
                   <p className="mb-2 text-xs text-ink-500">追问结束。现在由你自己判断：这次的困难主要出在哪里？</p>
+                  {dialogue?.verified && (
+                    <p className="mb-2 text-[11.5px] text-ink-500" data-role="cause-suggestion">
+                      系统根据你刚才的回答，倾向
+                      <b className="mx-1 text-brand-700">
+                        {CAUSE_LABEL[suggestCause(dialogue.verified) ?? 'concept']}
+                      </b>
+                      ；你可以按自己的判断改。
+                    </p>
+                  )}
                   <div className="grid gap-2 sm:grid-cols-3">
                     {(
                       [

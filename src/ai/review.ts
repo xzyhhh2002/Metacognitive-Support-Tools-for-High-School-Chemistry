@@ -316,18 +316,29 @@ export function resolveCause(
   diagnosis: ReviewDiagnosis | undefined,
   branch: ReviewBranch | null,
   basis: string,
+  verified?: 'consistent' | 'contradicted' | 'unclear',
 ): ReviewCause {
+  // 学生明确选择的困难优先，不被规则改写。
+  // 只有「还没想清楚」时，才用后续回答的证据给建议。
   if (diagnosis === 'condition') return 'condition';
   if (diagnosis === 'reasoning') return 'reasoning';
-  if (diagnosis === 'concept') {
-    if (branch === 'condition-missed' || missedCondition(basis)) return 'condition';
-    if (branch === 'reason-error') return 'concentration';
-    return 'concept';
-  }
-  // undecided 或未作答：完全依据原话
+  if (diagnosis === 'concept') return 'concept';
+  if (verified === 'consistent') return 'condition';
+  if (verified === 'contradicted') return 'concentration';
+  if (verified === 'unclear') return 'concept';
   if (branch === 'condition-missed' || missedCondition(basis)) return 'condition';
   if (branch === 'reason-error') return 'concentration';
   return 'concept';
+}
+
+/** 系统根据追问证据给出的建议，用于在界面上与学生选择并列显示 */
+export function suggestCause(
+  verified: 'consistent' | 'contradicted' | 'unclear' | undefined,
+): ReviewCause | null {
+  if (verified === 'consistent') return 'condition';
+  if (verified === 'contradicted') return 'concentration';
+  if (verified === 'unclear') return 'concept';
+  return null;
 }
 
 export const CAUSE_LABEL: Record<ReviewCause, string> = {

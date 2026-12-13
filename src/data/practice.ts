@@ -40,6 +40,10 @@ export interface JudgementSpec {
   minGroups?: number;
   /** 明确的典型错误表达 */
   misconceptions?: Misconception[];
+  /** 与必要推理直接矛盾的说法（命中即 opposite） */
+  contradictions?: Misconception[];
+  /** 计算题中不允许出现的数值（与正确答案冲突） */
+  forbiddenNumbers?: string[];
 }
 
 export interface PracticeItem {
@@ -322,6 +326,7 @@ export const PRACTICES: PracticeItem[] = [
       ],
       minGroups: 2,
       misconceptions: [{ re: /11\.7|49|1\.4/, label: '先算平衡浓度 0.03，再代入 K 表达式，结果约 21.8' }],
+      forbiddenNumbers: ['1.96', '1.4', '11.7', '49'],
     },
     verified: true,
     origin: '预置试卷第 7 题同源（eq-e3）',
@@ -357,6 +362,9 @@ export const PRACTICES: PracticeItem[] = [
       misconceptions: [
         { re: /1\s*[:∶]\s*3\s*[:∶]\s*2/, label: '浓度比等于系数比不能说明达到平衡，要看变量是否不再改变' },
       ],
+      contradictions: [
+        { re: /(?<!不)(为零|是零)|速率为零(?!不)/, label: '动态平衡时正逆反应速率相等但不为零' },
+      ],
     },
     verified: true,
     origin: '预置试卷第 1 题（平衡状态判断）',
@@ -369,8 +377,8 @@ export const PRACTICES: PracticeItem[] = [
     forCause: 'concept',
     kcIds: ['eq-k-meaning'],
     tag: 'K 的表达式',
-    reason: 'K 的表达式只写气体（或溶液）的浓度，固体和纯液体不写进去。',
-    stem: '一定温度下，反应 Fe(s) + 4H₂O(g) ⇌ Fe₃O₄(s) + 4H₂(g) 的平衡常数表达式是',
+    reason: '这道题考 K 的表达式怎么写。',
+    stem: '一定温度下，反应 3Fe(s) + 4H₂O(g) ⇌ Fe₃O₄(s) + 4H₂(g) 的平衡常数表达式是',
     options: [
       { key: 'A', text: 'K = c⁴(H₂) / c⁴(H₂O)' },
       { key: 'B', text: 'K = [c(Fe₃O₄)·c⁴(H₂)] / [c(Fe)·c⁴(H₂O)]' },
@@ -425,6 +433,9 @@ export const PRACTICES: PracticeItem[] = [
       misconceptions: [
         { re: /温度越高.*(转化率|产率).*(越高|增大)/, label: '正反应放热，升温平衡逆向移动，转化率降低' },
         { re: /催化剂.*(改变|增大|减小).*K|K.*催化剂/, label: '催化剂只改变反应速率，不改变平衡常数' },
+      ],
+      contradictions: [
+        { re: /(压强|加压|压缩).{0,12}气体分子数(增多|增加)|向气体分子数(增多|增加)的方向/, label: '加压时平衡向气体分子数减少的方向移动' },
       ],
     },
     verified: true,
