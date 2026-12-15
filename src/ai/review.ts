@@ -551,5 +551,6 @@ export function nextProbe(
   if (signal === 'contradicts' || signal === 'mixed') {
     return done(`你刚才说的变化方向和题目条件对不上。再核对一次：${noun} 的浓度到底是变大还是变小？`);
   }
-  return done(probeAt(topic, branch, profile, index, basis).text);
+  const delegate = probeAt(topic, branch, profile, index, basis);
+  return done(delegate.text, delegate.closing);
 }

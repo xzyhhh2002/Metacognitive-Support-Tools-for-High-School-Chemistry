@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <title>都选对了，为什么练不同的题？·《教育中的人工智能》期末作品</title>
+    <link rel="stylesheet" href="./poster.css" />
+  </head>
+  <body>
+    <!-- ================= 顶部 ================= -->
+    <div class="top">
+      <div>
+        <div class="kicker">
+          <span class="brand">教育中的人工智能</span>
+          <span>期末作品展</span>
+          <span>·</span>
+          <span>教学原型</span>
+        </div>
+        <h1>都选对了，<br />为什么练<span class="q">不同的题</span>？</h1>
+      </div>
+      <div class="side">
+        <div class="name">高中化学错题复盘</div>
+        <p>学生回顾解题理由，AI 据此追问，再给变式。</p>
+        <p class="do">换一道题，独立试一次。</p>
+      </div>
+    </div>
+
+    <!-- ================= 案例卡 ================= -->
+    <section class="case">
+      <div class="case-head">
+        <span class="topic">化学平衡</span>
+        <span class="tag">演示案例</span>
+        <span class="right">追问采用预设分支 · 练习来自已校对题库</span>
+      </div>
+
+      <div class="start">
+        <div>
+          <div class="stem">
+            恒温恒容，向已达平衡的合成氨体系
+            <span>N<sub>2</sub>(g) + 3H<sub>2</sub>(g) ⇌ 2NH<sub>3</sub>(g)</span>
+            充入少量氩气。
+          </div>
+          <div class="both">两名学生都选 <span class="c">C</span>「平衡不移动」。</div>
+        </div>
+        <div class="cnode">C</div>
+      </div>
+
+      <div class="flow">
+        <!-- 学生甲 -->
+        <div class="student">
+          <div class="who">学生甲 · 学生回忆</div>
+          <div class="step quote"><p class="v">“压强增大，所以平衡右移。”</p></div>
+          <div class="arrow">↓</div>
+          <div class="step">
+            <div class="k">AI 追问</div>
+            <p class="v">你从哪里判断氮气浓度变大了？</p>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="step">
+            <div class="k">学生确认卡点</div>
+            <div class="chip">概念理解</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="step vary">
+            <div class="k">独立做变式</div>
+            <p class="v"><b>压缩容器</b><span>判断压缩瞬间的浓度变化</span></p>
+            <img src="./figs/pistonA.svg" alt="压缩容器：粒子数不变，体积变小" />
+          </div>
+        </div>
+
+        <!-- 学生乙 -->
+        <div class="student">
+          <div class="who">学生乙 · 学生回忆</div>
+          <div class="step quote"><p class="v">“我当时漏读了一个条件。”</p></div>
+          <div class="arrow">↓</div>
+          <div class="step">
+            <div class="k">AI 追问</div>
+            <p class="v">你漏读的是题干里的哪个词？</p>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="step">
+            <div class="k">学生确认卡点</div>
+            <div class="chip">条件识别</div>
+          </div>
+          <div class="arrow">↓</div>
+          <div class="step vary">
+            <div class="k">独立做变式</div>
+            <p class="v"><b>恒压充氩</b><span>比较恒压与恒容时的变化</span></p>
+            <img src="./figs/pistonB.svg" alt="恒压充氩：体积变大，新增的氩气可见" />
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 复盘后 ================= -->
+    <div class="section">
+      <h2>复盘后，能看见什么？</h2>
+      <div class="line"></div>
+    </div>
+
+    <section class="outcomes">
+      <div class="card">
+        <div class="head">
+          <span class="who">学生端 / 演示作答</span>
+          <span class="what">两次都选 A，理由变了</span>
+        </div>
+        <p class="lead">同一道变式，选项没变，理由从“浓度没变”改成“浓度增大、平衡移动”。</p>
+        <div class="said">
+          <div class="k">首次独立作答</div>
+          <p class="q">“压缩后各反应物浓度<span class="hl">没有增大</span>”</p>
+        </div>
+        <div class="said">
+          <div class="k">看提示后改写 · 节选</div>
+          <p class="q">“压缩体积后各反应物浓度<span class="hl">都增大</span>”</p>
+        </div>
+        <p class="foot-line">两次都选 A，选项没变；变化发生在理由里。</p>
+      </div>
+
+      <div class="card">
+        <div class="head">
+          <span class="who">教师端 / 模拟班级</span>
+          <span class="what">次日讲评有据可依</span>
+        </div>
+        <div class="big"><b>10</b><span>/ 22 人</span></div>
+        <p class="big-note">参与者自报卡在「条件识别」。</p>
+        <div class="ask">
+          <div class="k">次日讲评可以问</div>
+          <p>同样充氩，恒容与恒压时，氮气浓度分别怎样变？</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= 页脚 ================= -->
+    <footer>
+      <div class="foot-note">
+        <div class="k">关于演示</div>
+        <p>
+          追问采用预设分支，练习来自已校对题库；学生记录只存在本机浏览器。<br />
+          课堂学习效果有待真实试用验证。
+        </p>
+      </div>
+      <div class="qr">
+        <img src="./assets/qr-site.png" alt="扫码打开线上系统" />
+        <div class="cap">
+          <b>扫码体验</b>
+          <span>复盘一道错题</span>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>

@@ -122,7 +122,7 @@ function judgeDirection(spec: JudgementSpec, text: string): BasisResult {
     }
     return {
       verdict: 'incomplete',
-      label: '还没写出关键变量怎么变，补一句“体积、浓度、平衡方向”中的至少两项',
+      label: '依据不足：还没写出关键变量怎么变，补一句“体积、浓度、平衡方向”中的至少两项',
       needsCheck: true,
       stated,
     };
@@ -185,7 +185,7 @@ function judgeDirection(spec: JudgementSpec, text: string): BasisResult {
   if (matched.size > 0) {
     return {
       verdict: 'incomplete',
-      label: '方向没错，但还缺一步：把“条件 → 浓度 → 平衡”之间的哪一步补上',
+      label: '依据不足：还缺关键一步，把“条件 → 浓度 → 平衡”之间的关系接上',
       needsCheck: true,
       stated,
     };

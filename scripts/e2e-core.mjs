@@ -214,14 +214,21 @@ await step('第 4 题：变式改为恒容（与恒压原题不同）', async ()
 });
 
 /* 4. 教师端 */
-await step('教师端：模拟班级 11/24、匿名理由、信心对照', async () => {
+await step('教师端：模拟班级数字、匿名理由、信心对照', async () => {
   await goto('#/review/teacher');
   await waitFor(has('participants-value'), '教师页');
+  await click('teacher-q-3');
+  await sleep(400);
   const stat = await ev(`(() => {
+    const chip = (document.querySelector('[data-role="stats-chip"]')||{}).innerText || '';
+    const condition = (document.querySelector('[data-role="cause-condition"]')||{}).innerText || '';
     const t = document.body.innerText;
-    return { has11: t.includes('11'), has24: t.includes('24'), hasCal: !!document.querySelector('[data-role="calibration-card"]'), hasReasons: !!document.querySelector('[data-role="local-reasons"]') };
+    return { chip, condition, hasCal: !!document.querySelector('[data-role="calibration-card"]'), hasReasons: !!document.querySelector('[data-role="local-reasons"]') };
   })()`);
+  if (!/模拟班级 · 22 人参与/.test(stat.chip)) throw new Error(`第3题参与人数不对：${stat.chip}`);
+  if (!/\b10\b/.test(stat.condition)) throw new Error(`第3题条件识别人数不对：${stat.condition}`);
   if (!stat.hasCal) throw new Error('缺少信心对照卡片');
+  if (!stat.hasReasons) throw new Error('缺少本机原话卡片');
   await click('toggle-quote');
   await sleep(300);
   const quote = await ev(`(() => {

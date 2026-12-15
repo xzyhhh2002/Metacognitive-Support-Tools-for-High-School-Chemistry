@@ -124,8 +124,9 @@ async function runPractice(basis) {
   await waitFor(has('summary-next'), '小结');
   await click('summary-next');
   await waitFor(has('variant-choice-A'), '练习页');
-  await click('variant-choice-A');
+  await click('variant-choice-B');
   await setValue('variant-basis', basis);
+  await click('variant-confidence-sure');
   await click('variant-submit');
   await waitFor(has('result-basis'), '结果');
   return {
@@ -145,18 +146,18 @@ await ev(`(() => { Object.keys(localStorage).filter(k=>k.startsWith('chem-meta')
 
 /* ---------- 1. 三种理由 ---------- */
 const reasons = [
-  ['各反应物浓度增大', '增大'],
-  ['压缩容器后，各反应物的浓度并没有增大', '并没有增大'],
+  ['参与反应的各气体浓度不变，平衡不移动', '增大'],
+  ['各组分浓度增大，平衡正向移动', '并没有增大'],
   ['我只知道总压变大', '只知道总压'],
 ];
 let tri = null;
-await step('同一道压缩变式：三种理由得到三种反馈', async () => {
+await step('同一道恒容变式：三种理由得到三种反馈', async () => {
   tri = {};
   for (const [text, key] of reasons) {
     const r = await runPractice(text);
     tri[key] = r;
     if (key === '增大') {
-      if (!r.basis.includes('说清了浓度变化')) throw new Error(`正确理由应判“说清”，实际：${r.basis}`);
+      if (!r.basis.includes('一致') && !r.basis.includes('说清')) throw new Error(`正确理由应判“说清”，实际：${r.basis}`);
       if (r.recheck) throw new Error('正确理由不应提示再检查');
     }
     if (key === '并没有增大') {
@@ -165,7 +166,7 @@ await step('同一道压缩变式：三种理由得到三种反馈', async () =>
       await shot('reason-opposite');
     }
     if (key === '只知道总压') {
-      if (!r.basis.includes('不足以判断') && !r.basis.includes('还没说到')) {
+      if (!r.basis.includes('依据不足') && !r.basis.includes('还缺')) {
         throw new Error(`模糊理由应判不足，实际：${r.basis}`);
       }
       if (!r.recheck) throw new Error('模糊理由应提示再检查一步');
@@ -187,14 +188,15 @@ await step('教师统计与判定规则一致（?debug=1 交叉核对）', async
     if (!q) return { error: 'no hook' };
     const stats = q.cohortStats(3);
     const rows = q.cohortRows;
-    // 用同一判定函数逐条重算，和教师页的数字对照
-    const byRule = rows.filter((r) => q.judgeBasis(r.variantBasis, 'concentration').verdict === 'opposite').length;
+    // 用同一判定函数逐条重算，和教师页的数字对照（第 3 题的变式是压缩体积）
+    const practice = q.practiceById('p-concentration-judge');
+    const byRule = rows.filter((r) => q.judgePracticeBasis(practice, r.variantBasis).verdict === 'opposite').length;
     const negative = '压缩容器后，各反应物的浓度并没有增大';
     return {
       statsOpposite: stats.basisOpposite,
       byRule,
-      negativeVerdict: q.judgeBasis(negative, 'concentration').verdict,
-      clearVerdict: q.judgeBasis('各反应物浓度增大', 'concentration').verdict,
+      negativeVerdict: q.judgePracticeBasis(practice, negative).verdict,
+      clearVerdict: q.judgePracticeBasis(practice, '体积减小，各反应物浓度增大').verdict,
     };
   })()`);
   if (check.error) throw new Error(`调试钩子不可用：${check.error}`);

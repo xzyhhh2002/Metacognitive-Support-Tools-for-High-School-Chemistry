@@ -248,6 +248,7 @@ async function runReviewThrough({ basis, hardest, kc, step: stepId, answers, dia
   await shot(`practice-${diagnosis}`);
   await click(`variant-choice-${practiceChoice}`);
   await setValue('variant-basis', practiceBasis);
+  await click('variant-confidence-sure');
   await click('variant-submit');
 
   await waitFor(has('result-direction'), '练习结果');
@@ -268,13 +269,13 @@ await step('分支一：理由「压强增大所以右移」→ 追问 + 练习'
     step: 's2',
     answers: ['氩气充进去压强变大了', '恒容', '不会'],
     diagnosis: 'concept',
-    practiceChoice: 'A',
-    practiceBasis: '压强增大，平衡右移。',
+    practiceChoice: 'B',
+    practiceBasis: '参与反应的各气体浓度不变，平衡不移动',
   });
   runA = out;
   if (!out.branch.includes('分支 A')) throw new Error(`分支应为 A，实际：${out.branch}`);
-  if (!out.summary.practice.includes('浓度变化判断')) throw new Error(`练习应为「浓度变化判断」，实际：${out.summary.practice}`);
-  if (!out.result.basisFlag.includes('还没说到')) throw new Error(`依据应判为未说清，实际：${out.result.basisFlag}`);
+  if (!out.summary.practice.includes('判断依据是浓度')) throw new Error(`练习应为「判断依据是浓度」，实际：${out.summary.practice}`);
+  if (!out.result.basisFlag.includes('一致')) throw new Error(`依据应判为说清，实际：${out.result.basisFlag}`);
   return out;
 });
 
@@ -298,7 +299,7 @@ await step('分支二：同一道题，理由「漏读恒容」→ 追问 + 练�
   });
   runB = out;
   if (!out.branch.includes('分支 B')) throw new Error(`分支应为 B，实际：${out.branch}`);
-  if (!out.summary.practice.includes('条件识别')) throw new Error(`练习应为「条件识别」，实际：${out.summary.practice}`);
+  if (!out.summary.practice.includes('只改一个条件')) throw new Error(`练习应为「只改一个条件」，实际：${out.summary.practice}`);
   if (out.probes[0] === runA.probes[0]) throw new Error('两个分支的第一条追问相同，未区分');
   return out;
 });

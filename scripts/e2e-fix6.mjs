@@ -107,8 +107,8 @@ await send('Page.navigate', { url: BASE });
 await sleep(900);
 await ev(`(() => { Object.keys(localStorage).filter(k=>k.startsWith('chem-meta')).forEach(k=>localStorage.removeItem(k)); return true })()`);
 
-/* ---------- 1. 恒压变式文案一致性 ---------- */
-await step('第 4 题：题干/选项/讲评提问都写了「恒温」和恒压，且无 markdown 星号', async () => {
+/* ---------- 1. 第 4 题：原题恒压，变式改为恒容对照 ---------- */
+await step('第 4 题：原题恒压；变式为恒容对照，无 markdown 星号', async () => {
   await goto('#/review/paper');
   await waitFor(has('paper-pick-4'), '试卷列表');
   const listStem = await ev(text('paper-stem-4'));
@@ -143,7 +143,7 @@ await step('第 4 题：题干/选项/讲评提问都写了「恒温」和恒压
   await waitFor(has('variant-stem'), '练习页');
   const practiceStem = await ev(text('variant-stem'));
   if (practiceStem.includes('**')) throw new Error('练习题干残留 markdown 星号');
-  if (!practiceStem.includes('恒压')) throw new Error('练习题干缺少恒压');
+  if (!practiceStem.includes('恒容')) throw new Error('第4题变式应为恒容对照');
   if (!practiceStem.includes('一定温度下')) throw new Error('练习题干缺少恒温');
   await shot('q4-practice');
   return { stem: stem.slice(0, 60), practiceStem: practiceStem.slice(0, 60) };
@@ -151,8 +151,8 @@ await step('第 4 题：题干/选项/讲评提问都写了「恒温」和恒压
 
 /* ---------- 2. 两条正确作答都按各自变式判分 ---------- */
 let twoRecords = null;
-await step('两条正确作答（压缩体积 A / 恒压 B）都记为选项正确', async () => {
-  // 记录一：第 3 题 → 压缩体积 → A
+await step('两条正确作答（压缩体积 A / 恒容充氩 C）都记为选项正确', async () => {
+  // 记录一：第 3 题 → 坚持浓度增大 → 系统建议浓度判断 → 压缩体积 → A
   await goto('#/');
   await goto('#/review/paper');
   await waitFor(has('paper-pick-3'), '试卷列表');
@@ -168,24 +168,25 @@ await step('两条正确作答（压缩体积 A / 恒压 B）都记为选项正�
   await waitFor(has('recap-next'), '核对');
   await click('recap-next');
   await waitFor(has('ai-turn'), '追问');
-  for (let i = 0; i < 4; i += 1) {
+  for (let i = 0; i < 3; i += 1) {
     if (!(await ev(has('dialogue-input')))) break;
-    await setValue('dialogue-input', '氩气充进去压强变大了');
+    await setValue('dialogue-input', '加入氩气后，所有气体的浓度都会增大。');
     await click('dialogue-send');
     await sleep(200);
   }
-  await waitFor(has('diag-concept'), '错因');
-  await click('diag-concept');
+  await waitFor(has('diag-undecided'), '错因');
+  await click('diag-undecided');
   await waitFor(has('summary-next'), '小结');
   await click('summary-next');
   await waitFor(has('variant-choice-A'), '练习');
   await click('variant-choice-A');
   await setValue('variant-basis', '体积减半后各组分浓度都增大，平衡向气体分子数减少的方向移动。');
+  await click('variant-confidence-sure');
   await click('variant-submit');
   await waitFor(has('result-basis'), '结果一');
   const r1 = { option: await ev(text('result-direction')), basis: await ev(text('result-basis')) };
 
-  // 记录二：第 4 题 → 恒压 → B
+  // 记录二：第 4 题 → 变式为恒容充氩 → C
   await goto('#/');
   await goto('#/review/paper');
   await waitFor(has('paper-pick-4'), '试卷列表');
@@ -211,22 +212,23 @@ await step('两条正确作答（压缩体积 A / 恒压 B）都记为选项正�
   await click('diag-condition');
   await waitFor(has('summary-next'), '小结二');
   await click('summary-next');
-  await waitFor(has('variant-choice-B'), '练习二');
-  await click('variant-choice-B');
-  await setValue('variant-basis', '恒压时体积增大，各组分浓度减小，向逆反应方向移动。');
+  await waitFor(has('variant-choice-C'), '练习二');
+  await click('variant-choice-C');
+  await setValue('variant-basis', '恒容时体积不变，参与反应气体的浓度不变，平衡不移动。');
+  await click('variant-confidence-sure');
   await click('variant-submit');
   await waitFor(has('result-basis'), '结果二');
   const r2 = { option: await ev(text('result-direction')), basis: await ev(text('result-basis')) };
 
   if (!r1.option.includes('正确')) throw new Error(`压缩体积 A 应判正确：${r1.option}`);
-  if (!r2.option.includes('正确')) throw new Error(`恒压充氩 B 应判正确：${r2.option}`);
+  if (!r2.option.includes('正确')) throw new Error(`恒容充氩 C 应判正确：${r2.option}`);
   twoRecords = { r1, r2 };
   await shot('two-correct');
   return twoRecords;
 });
 
 /* ---------- 3. 教师汇总：按答案判定 + 理由分档 + 同一错误需两侧证据 ---------- */
-await step('教师汇总：第 3/4 题的正确答案分别是 A / B', async () => {
+await step('教师汇总：第 3/4 题的正确答案分别是 A / C', async () => {
   await send('Page.navigate', { url: `${BASE}?debug=1#/review/teacher` });
   await sleep(1200);
   await waitFor(has('participants-value'), '教师页');
@@ -237,9 +239,9 @@ await step('教师汇总：第 3/4 题的正确答案分别是 A / B', async () 
     const s4 = q.cohortStats(4);
     return {
       q3: { answer: s3.correctChoice, optionCorrect: s3.optionCorrect, participants: s3.participants,
-            opposite: s3.basisOpposite, vague: s3.basisVague, clear: s3.basisClear, sameWrong: s3.sameWrongBoth },
+            opposite: s3.basisOpposite, incomplete: s3.basisIncomplete, uncertain: s3.basisUncertain, clear: s3.basisClear, sameWrong: s3.sameWrongBoth },
       q4: { answer: s4.correctChoice, optionCorrect: s4.optionCorrect, participants: s4.participants,
-            opposite: s4.basisOpposite, vague: s4.basisVague, clear: s4.basisClear, sameWrong: s4.sameWrongBoth },
+            opposite: s4.basisOpposite, incomplete: s4.basisIncomplete, uncertain: s4.basisUncertain, clear: s4.basisClear, sameWrong: s4.sameWrongBoth },
     };
   })()`);
 
@@ -252,19 +254,17 @@ await step('教师汇总：第 3/4 题的正确答案分别是 A / B', async () 
         total: (document.querySelector('[data-role="option-correct-total"]')||{}).innerText || '',
         sameWrong: (document.querySelector('[data-role="same-wrong"]')||{}).innerText || '',
       }))()`);
-      if (!ui.chip3.includes('24 人参与')) throw new Error(`第 3 题参与人数不对：${ui.chip3}`);
-      if (Number(ui.total) !== 24) throw new Error(`分母应为 24，实际 ${ui.total}`);
+      if (!ui.chip3.includes('22 人参与')) throw new Error(`第 3 题参与人数不对：${ui.chip3}`);
+      if (Number(ui.total) !== 22) throw new Error(`分母应为 22，实际 ${ui.total}`);
       return { mode: 'production-ui', ui };
     }
     throw new Error(`钩子不可用：${check.error}`);
   }
 
-  if (check.q3.answer !== 'A' || check.q4.answer !== 'B') throw new Error(`答案映射不对：${JSON.stringify(check)}`);
-  if (check.q3.opposite + check.q3.vague + check.q3.clear !== check.q3.participants) {
-    throw new Error(`第 3 题理由分档之和不等于参与人数：${JSON.stringify(check.q3)}`);
-  }
-  if (check.q4.opposite + check.q4.vague + check.q4.clear !== check.q4.participants) {
-    throw new Error(`第 4 题理由分档之和不等于参与人数：${JSON.stringify(check.q4)}`);
+  if (check.q3.answer !== 'A' || check.q4.answer !== 'C') throw new Error(`答案映射不对：${JSON.stringify(check)}`);
+  for (const [label, s] of [['第 3 题', check.q3], ['第 4 题', check.q4]]) {
+    const sum = s.opposite + s.incomplete + s.uncertain + s.clear;
+    if (sum !== s.participants) throw new Error(`${label}理由分档之和不等于参与人数：${JSON.stringify(s)}`);
   }
   return check;
 });
@@ -281,7 +281,7 @@ await step('教师页展示：本机两条记录首次选项都是正确，且�
   await sleep(400);
   const label = await ev(`(document.querySelector('[data-role="option-correct-value"]')||{}).innerText || ''`);
   const chip = await ev(text('variant-chip'));
-  if (!chip.includes('选 B')) throw new Error(`第 4 题变式标签没写答案 B：${chip}`);
+  if (!chip.includes('选 C')) throw new Error(`第 4 题变式标签没写答案 C：${chip}`);
   await shot('teacher-q4');
   return { rows, chip, optionCorrect: label };
 });
@@ -312,11 +312,12 @@ await step('首次写“浓度没有增大”→ 看提示 → 改成“浓度�
   await click('diag-concept');
   await waitFor(has('summary-next'), '小结');
   await click('summary-next');
-  await waitFor(has('variant-choice-A'), '练习');
+  await waitFor(has('variant-choice-B'), '练习');
 
-  // 第一次：独立作答，写错
-  await click('variant-choice-A');
+  // 第一次：独立作答，写错（第 3 题 concept 变式为恒容充氦，正确答案 B）
+  await click('variant-choice-B');
   await setValue('variant-basis', '压缩后各反应物浓度没有增大');
+  await click('variant-confidence-sure');
   await click('variant-submit');
   await waitFor(has('result-basis'), '第一次结果');
   const first = { option: await ev(text('result-direction')), basis: await ev(text('result-basis')) };
@@ -326,8 +327,8 @@ await step('首次写“浓度没有增大”→ 看提示 → 改成“浓度�
   // 看提示 → 改写
   await click('retry-basis');
   await waitFor(has('variant-basis'), '改写页');
-  await click('variant-choice-A');
-  await setValue('variant-basis', '压缩体积后各反应物浓度都增大，平衡向气体分子数减少的方向移动');
+  await click('variant-choice-B');
+  await setValue('variant-basis', '参与反应的各气体浓度不变，平衡不移动');
   await click('variant-submit');
   await waitFor(has('result-basis'), '第二次结果');
   const second = { option: await ev(text('result-direction')), basis: await ev(text('result-basis')) };
@@ -335,7 +336,7 @@ await step('首次写“浓度没有增大”→ 看提示 → 改成“浓度�
   await waitFor(has('attempts-history'), '两次作答卡片');
   const history = await ev(text('attempts-history'));
   if (!history.includes('压缩后各反应物浓度没有增大')) throw new Error('历史里缺少第一次原话');
-  if (!history.includes('各反应物浓度都增大')) throw new Error('历史里缺少第二次原话');
+  if (!history.includes('参与反应的各气体浓度不变')) throw new Error('历史里缺少第二次原话');
   await shot('attempts-before-reload');
 
   // 刷新
@@ -343,7 +344,7 @@ await step('首次写“浓度没有增大”→ 看提示 → 改成“浓度�
   await sleep(1500);
   await waitFor(has('attempts-history'), '刷新后仍有两版');
   const afterReload = await ev(text('attempts-history'));
-  if (!afterReload.includes('压缩后各反应物浓度没有增大') || !afterReload.includes('各反应物浓度都增大')) {
+  if (!afterReload.includes('压缩后各反应物浓度没有增大') || !afterReload.includes('参与反应的各气体浓度不变')) {
     throw new Error('刷新后两版原话丢失');
   }
 
