@@ -72,7 +72,15 @@ const result = await ev(`(async () => {
     }
   }
   const q7 = paper.find((p) => p.no === 7);
-  ok('第7题答案为 4.0 (B)', q7.answer === 'B' && q7.options.find((o) => o.key === 'B').text === '4.0', q7);
+  ok('第7题答案为 21.8 (C)', q7.answer === 'C' && q7.options.find((o) => o.key === 'C').text === '21.8', q7);
+  const q1 = paper.find((p) => p.no === 1);
+  ok('第1题恢复合成氨原题', q1.stem.includes('N₂(g) + 3H₂(g)'), q1.stem);
+  const q5 = paper.find((p) => p.no === 5);
+  ok('第5题为恒容降温', q5.stem.includes('降低温度') && q5.answer === 'B', q5);
+  const q8 = paper.find((p) => p.no === 8);
+  ok('第8题为工业数据权衡', /500℃|两组温度/.test(q8.stem) && q8.answer === 'B', q8.stem.slice(0, 30));
+  const variant1 = q.practiceById('p-state-judge');
+  ok('第1题变式为 H₂/I₂ 且 D 两个都是正反应', variant1.stem.includes('H₂(g) + I₂(g)') && variant1.options.find((o) => o.key === 'D').text.includes('消耗 1 mol H₂') && variant1.options.find((o) => o.key === 'D').text.includes('消耗 1 mol I₂'), variant1.options);
 
   /* 2. 每道变式的答案都在选项里 */
   for (const p of q.practices) {
@@ -99,14 +107,19 @@ const result = await ev(`(async () => {
     ['p-temperature-color', '升温平衡正向移动，NO₂ 减少，颜色变浅', 'opposite'],
     ['p-kcalc-legacy', '先算平衡浓度 0.03，再代入 K 得 21.8', 'clear'],
     ['p-kcalc-legacy', 'K = 0.14/0.10 = 1.4', 'opposite'],
+    ['p-state-judge', '各组分浓度不变，正逆反应速率都是0。', 'opposite'],
     ['p-state-judge', '正反应速率和逆反应速率均为零，所以达到平衡。', 'opposite'],
     ['p-state-judge', '各组分浓度不再随时间改变。', 'clear'],
     ['p-state-judge', '压强不再改变，说明达到平衡。', 'opposite'],
     ['p-state-judge', '各组分浓度不再变化，所以达到平衡。', 'clear'],
     ['p-kcalc', '各消耗 0.10，平衡浓度 0.10，K = 4.0。', 'clear'],
+    ['p-kcalc', 'K=4.0', 'incomplete'],
+    ['p-kcalc', 'H₂和I₂平衡浓度均为0.10，所以K=8.0。', 'opposite'],
+    ['p-kcalc', '0.25 是倒数，平衡时两者均为0.10，所以 K=4.0。', 'clear'],
     ['p-kcalc', '初始浓度 0.20，直接代入 K = 0.20²/0.20² = 1。', 'opposite'],
     ['p-kcalc', '各消耗 0.10，平衡浓度 0.10，K = 4.0。', 'clear'],
     ['p-industry', '增大压强后平衡向气体分子数增多的方向移动，所以氨的产率提高。', 'opposite'],
+    ['p-industry', '增大压强使平衡向气体物质的量更多的一边移动，所以氨的产率提高。', 'opposite'],
     ['p-industry', '加压使平衡向气体分子数减少的方向移动，氨的产率提高。', 'clear'],
     ['p-kexpr', '固体不写入表达式，气态生成物在分子、反应物在分母。', 'clear'],
     ['p-kexpr', '选 A。', 'uncertain'],
@@ -126,6 +139,64 @@ const result = await ev(`(async () => {
   ok('同样的自报，错误解释转入概念追问', b1.text.includes('浓度'), b1.text);
   ok('同样的自报，不确定给更小台阶', c1.text.includes('物质的量') || c1.text.includes('体积'), c1.text);
   ok('三种回答得到三种不同后续', new Set([a1.text, b1.text, c1.text]).size === 3, [a1.text, b1.text, c1.text]);
+
+  /* 4b. 跨轮证据合并（12-15 复验） */
+  const st1 = { verified: undefined, statements: [] };
+  const r1 = q.nextProbe(profile.topic, 'condition-missed', profile, '恒容', 1, '', st1);
+  const st2 = { verified: r1.verified, statements: r1.statements };
+  const r2 = q.nextProbe(profile.topic, 'condition-missed', profile, '恒容时氮气浓度不变。', 2, '', st2);
+  ok('第2轮浓度不变 → consistent', r2.verified === 'consistent', r2.verified);
+  const st3 = { verified: r2.verified, statements: r2.statements };
+  const r3 = q.nextProbe(profile.topic, 'condition-missed', profile, '体积。', 3, '', st3);
+  ok('第3轮只答「体积。」保留一致结论', r3.verified === 'consistent', r3.verified);
+  const r3b = q.nextProbe(profile.topic, 'condition-missed', profile, '体积不变。', 2, '', st2);
+  ok('第3轮答「体积不变。」仍一致', r3b.verified === 'consistent', r3b.verified);
+  const mixed = q.nextProbe(profile.topic, 'condition-missed', profile, '体积不变，但氮气浓度增大。', 1, '', { verified: undefined, statements: [] });
+  ok('「体积不变但浓度增大」判为混合/需澄清', mixed.signal === 'mixed' && mixed.verified !== 'consistent', [mixed.signal, mixed.verified, mixed.text]);
+  const mixed2 = q.nextProbe(profile.topic, 'condition-missed', profile, '体积不变，但氮气浓度增大。', 2, '', st2);
+  ok('与上一轮不变说法冲突 → 需澄清', mixed2.verified !== 'consistent' && mixed2.text.includes('对不上'), [mixed2.verified, mixed2.text]);
+
+  const p4 = q.analyzeSubject({ stem: '恒压密闭容器中充入氩气，平衡将', conditions: ['恒压', '充入氩气'] });
+  const q4a = q.nextProbe(p4.topic, 'condition-missed', p4, '恒压充入氩气后氮气浓度减小，体积增大。', 1, '', { verified: undefined, statements: [] });
+  const q4b = q.nextProbe(p4.topic, 'condition-missed', p4, '体积变大，氮气浓度变小。', 1, '', { verified: undefined, statements: [] });
+  const q4c = q.nextProbe(p4.topic, 'condition-missed', p4, '体积增大；氮气浓度减小', 1, '', { verified: undefined, statements: [] });
+  ok('恒压 Q4 分句顺序/标点/变大变小都一致', [q4a, q4b, q4c].every((r) => r.verified === 'consistent'), [q4a.verified, q4b.verified, q4c.verified, q4a.text]);
+
+  /* 4c. 原题与变式关系（原题重做 / 换题迁移） */
+  const norm = (s) => s.replace(/\s+/g, '').replace(/[，。、；：,.;:]/g, '');
+  const sameAsOriginal = (paperQ, pr) =>
+    norm(paperQ.stem) === norm(pr.stem) &&
+    JSON.stringify(paperQ.options.map((o) => norm(o.text))) === JSON.stringify(pr.options.map((o) => norm(o.text)));
+  const duplicates = [];
+  for (const item of paper) {
+    for (const pid of Object.values(item.practices || {})) {
+      const pr = q.practiceById(pid);
+      if (pr && sameAsOriginal(item, pr)) duplicates.push(item.no + ':' + pid);
+    }
+  }
+  ok('8 题均不与变式完全相同（无原题重做）', duplicates.length === 0, duplicates);
+
+  /* 4f. 连续「不知道」 */
+  const h1 = q.nextProbe(profile.topic, 'condition-missed', profile, '我不知道', 1, '', { hedges: 0 });
+  const h2 = q.nextProbe(profile.topic, 'condition-missed', profile, '我不知道', 2, '', { hedges: 1 });
+  ok('第一次「不知道」给更小检查点', !h1.closing && h1.text.includes('物质的量'), h1.text);
+  ok('第二次「不知道」允许跳过', h2.closing, h2.text);
+
+  /* 4d. 导入指纹匹配 */
+  for (const item of paper) {
+    const hit = q.findPresetByContent(item.stem, item.options);
+    ok('第' + item.no + '题按内容指纹匹配到预置题', !!hit && hit.no === item.no, hit && hit.no);
+  }
+  const edited = q.findPresetByContent(paper[0].stem + '（改）', paper[0].options);
+  ok('改动题干后不再匹配', !edited, edited && edited.no);
+
+  /* 4e. 原题重做 / 换题迁移关系 */
+  for (const item of paper) {
+    const pr = q.practiceById(Object.values(item.practices || {})[0]);
+    if (!pr) continue;
+    const rel = q.relationToOriginal({ stem: item.stem, options: item.options }, pr);
+    ok('第' + item.no + '题变式关系为换题迁移', rel === '换题迁移', rel);
+  }
 
   /* 5. 预置卷与变式映射一致 */
   for (const item of paper) {

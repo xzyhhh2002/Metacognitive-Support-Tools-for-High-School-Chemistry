@@ -26,6 +26,7 @@ export interface BasisResult {
 const VAR_PATTERNS: { key: string; re: RegExp }[] = [
   { key: 'volume', re: /体积|容积/ },
   { key: 'concentration', re: /浓度/ },
+  { key: 'amount', re: /物质的量|摩尔数/ },
   { key: 'pressure', re: /压强|压力|分压/ },
   { key: 'temperature', re: /温度|升温|降温/ },
   { key: 'color', re: /颜色|变深|变浅/ },
@@ -192,6 +193,19 @@ function judgeDirection(spec: JudgementSpec, text: string): BasisResult {
   return { verdict: 'uncertain', label: '还看不出你的判断依据，先对照解析自己检查一次', needsCheck: true, stated };
 }
 
+/** 从「K/≈/结果」后面取最后的数值，作为学生给出的最终结果 */
+function extractStatedResult(text: string): number | null {
+  const re =
+    /(K|k|≈|结果|答案|算得|得到|得|=|＝)(?:\s*(?:约|约为|约等于|等于|为|得|得到|算得))*\s*(?:[=＝≈])?\s*((?:\d+)(?:\.\d+)?)/g;
+  let last: number | null = null;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    const n = Number(m[2]);
+    if (Number.isFinite(n)) last = n;
+  }
+  return last;
+}
+
 /** 推理类判定（判断题 / 计算题 / 工业条件） */
 function judgeReasoning(spec: JudgementSpec, text: string): BasisResult {
   const t = text.trim();
@@ -206,6 +220,20 @@ function judgeReasoning(spec: JudgementSpec, text: string): BasisResult {
   if (contra) {
     return { verdict: 'opposite', label: `这句话和事实相反：${contra.label}`, needsCheck: true, stated: [] };
   }
+  if (spec.expectedResult) {
+    const stated = extractStatedResult(t);
+    if (stated !== null) {
+      const { value, tolerance, label } = spec.expectedResult;
+      if (Math.abs(stated - value) > tolerance) {
+        return {
+          verdict: 'opposite',
+          label: `你给出的结果 ${stated} 与正确的 ${label} 不一致，先检查消耗量和平衡浓度`,
+          needsCheck: true,
+          stated: [],
+        };
+      }
+    }
+  }
   const badNum = spec.forbiddenNumbers?.find((n) => t.includes(n));
   if (badNum) {
     return {
@@ -216,12 +244,22 @@ function judgeReasoning(spec: JudgementSpec, text: string): BasisResult {
     };
   }
   const groups = spec.mustMention ?? [];
-  const hit = groups.filter((g) => g.some((w) => t.includes(w))).length;
+  const hits = groups.map((g) => g.some((w) => t.includes(w)));
+  const hit = hits.filter(Boolean).length;
   const need = spec.minGroups ?? 2;
   if (HEDGE.test(t) && hit < need) {
     return { verdict: 'uncertain', label: '你还不太确定，先对照解析检查你的推理链', needsCheck: true, stated: [] };
   }
   if (hit >= need) {
+    const missingCore = (spec.coreGroups ?? []).filter((i) => !hits[i]);
+    if (missingCore.length > 0) {
+      return {
+        verdict: 'incomplete',
+        label: '只写出了结论，还缺关键依据（例如消耗量、平衡浓度或判据），补上一句',
+        needsCheck: true,
+        stated: [],
+      };
+    }
     return { verdict: 'clear', label: '关键依据说到了', needsCheck: false, stated: [] };
   }
   if (hit === 1) {

@@ -360,6 +360,10 @@ export interface ReviewDialogue {
   answers: number;
   /** 自报错因的验证结果：与学生回答是否一致 */
   verified?: 'consistent' | 'contradicted' | 'unclear';
+  /** 追问中累积的变量判断（用于跨轮合并证据） */
+  evidence?: { variable: string; dir: string }[];
+  /** 连续说「不知道」的次数 */
+  hedges?: number;
   finishedAt?: string;
 }
 
@@ -385,6 +389,8 @@ export interface ReviewPracticeAttempt {
   confidence?: 'sure' | 'maybe' | 'unsure';
   /** 这次作答实际用的变式 id，教师端按它取答案与判定规则 */
   practiceId?: string;
+  /** 判定规则版本；缺少版本的旧记录在教师端标为「历史判定」 */
+  judgeVersion?: number;
   /** 是否为看过“再提示一步”之后的改写 */
   afterHint: boolean;
   submittedAt: string;

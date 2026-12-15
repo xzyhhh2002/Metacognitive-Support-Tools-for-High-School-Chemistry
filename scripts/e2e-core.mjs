@@ -174,7 +174,16 @@ await step('第 3 题：提交前无解析/结论，提交后给相反反馈', a
 await step('第 3 题：改写后保留两版作答', async () => {
   await click('retry-basis');
   await waitFor(has('variant-basis'), '改写');
-  await click('variant-confidence-sure');
+  // 改写时不再选择信心：保留首次记录
+  const locked = await ev(has('confidence-locked'));
+  if (!locked) throw new Error('改写页没有锁定首次信心');
+  const confBtns = await ev(`document.querySelectorAll('[data-role^="variant-confidence-"]').length`);
+  if (confBtns > 0) throw new Error('改写页仍可选择信心');
+  const rewriteLabel = await ev(`(() => {
+    const h = [...document.querySelectorAll('h3')].find((e) => e.innerText.includes('同类练习'));
+    return h ? h.innerText : '';
+  })()`);
+  if (!rewriteLabel.includes('改写')) throw new Error(`改写页标题未标明改写：${rewriteLabel}`);
   await click('variant-choice-A');
   await setValue('variant-basis', '体积减小，各反应物浓度增大，平衡向正反应方向移动');
   await click('variant-submit');
@@ -182,10 +191,12 @@ await step('第 3 题：改写后保留两版作答', async () => {
   const t = await ev(text('attempts-history'));
   const count = await ev(`document.querySelectorAll('[data-role="attempts-history"] li').length`);
   if (count < 2) throw new Error(`作答历史少于两条：${count}`);
+  if (!t.includes('首次独立表现')) throw new Error('首次作答未标为「首次独立表现」');
+  if (!t.includes('共 2 次作答')) throw new Error('历史标题未按次数显示');
   const cmp = await ev(has('confidence-compare'));
   if (!cmp) throw new Error('缺少信心与表现对照');
   await shot('q3-two-attempts');
-  return { hasCompare: cmp };
+  return { hasCompare: cmp, rewriteLabel };
 });
 
 /* 3. 第 4 题：变式为恒容 */

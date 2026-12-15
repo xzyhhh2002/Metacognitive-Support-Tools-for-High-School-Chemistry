@@ -280,6 +280,17 @@ export function structureText(raw: string): { fields: OcrFields; flags: string[]
   if (/mol/.test(raw)) {
     flags.push('浓度单位里的 · 与上标可能丢失，请核对 mol·L⁻¹');
   }
+  // 高中化学题里极端罕见的单位组合，通常是 OCR 把 mL 读成了 nL / μL
+  const oddUnits = [
+    ...raw.matchAll(/(\d+(?:\.\d+)?)\s*(nL|μL|uL|nmol|μmol|ng|pg|fmol)(?![A-Za-z])/g),
+  ].map((m) => `${m[1]} ${m[2]}`);
+  if (oddUnits.length) {
+    const hint = oddUnits
+      .slice(0, 3)
+      .map((u) => (/\s(nL|μL|uL)$/.test(u) ? `${u}（是否应为 mL 或 L？）` : `${u}（是否应为 mol 或 mmol？）`))
+      .join('、');
+    flags.push(`识别到疑似异常单位：${hint}，请对照原图重点核对`);
+  }
 
   return {
     fields: {

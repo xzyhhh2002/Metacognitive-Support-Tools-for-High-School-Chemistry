@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import type { ReviewRecord } from '../types';
 import { CAUSE_LABEL } from '../ai/review';
+import { practiceById, relationToOriginal } from '../data/practice';
 import { CLASSROOM_QUESTION, COHORT_CLASS_SIZE, COHORT_LABEL, QUESTION_STATS_AVAILABLE, cohortStats } from '../data/reviewCohort';
 import { PRESET_PAPER, paperCoverage } from '../data/paper';
 import { paperQuestion } from '../data/paper';
@@ -52,6 +53,24 @@ function Metric({
   );
 }
 
+function verdictLabel(v?: string, version?: number): string {
+  if (!v) return '—';
+  if (!version || v === 'vague' || v === 'empty') return '历史判定';
+  if (v === 'clear') return '说清';
+  if (v === 'opposite') return '明确相反';
+  if (v === 'incomplete') return '依据不足';
+  return '无法判断';
+}
+
+function perfLabel(first?: ReviewRecord['practiceAttempts'] extends (infer T)[] | undefined ? T : never): string {
+  if (!first) return '无作答';
+  if (!first.correct) return '选项错误';
+  if (first.basisVerdict === 'clear') return '选项与理由均成立';
+  if (first.basisVerdict === 'opposite') return '选项正确但理由相反';
+  if (first.basisVerdict === 'incomplete') return '选项正确但依据不足';
+  if (!first.judgeVersion || (first.basisVerdict as string) === 'vague') return '选项正确但理由无法判断（历史判定）';
+  return '选项正确但理由无法判断';
+}
 export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => void }) {
   const [view, setView] = useState<'summary' | 'paper'>('summary');
   const [no, setNo] = useState(3);
@@ -477,17 +496,19 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
             </p>
           )}
         </div>
-        <button
-          type="button"
-          data-role="toggle-method"
-          onClick={() => setShowMethod((v) => !v)}
-          className="self-start text-[11.5px] text-ink-500 underline underline-offset-4 hover:text-brand-700"
-        >
-          {showMethod ? '收起统计口径' : '查看统计口径'}
-        </button>
+        {hasStats && (
+          <button
+            type="button"
+            data-role="toggle-method"
+            onClick={() => setShowMethod((v) => !v)}
+            className="self-start text-[11.5px] text-ink-500 underline underline-offset-4 hover:text-brand-700"
+          >
+            {showMethod ? '收起统计口径' : '查看统计口径'}
+          </button>
+        )}
       </div>
 
-      {showMethod && (
+      {showMethod && hasStats && (
         <Callout tone="warn" title="统计口径" className="mb-3" data-role="method-panel">
           <b>{COHORT_LABEL}</b>：第 {no} 题的 {stats.participants} 条人工构造记录，<b>不是真实采集</b>；
           每个数字都由与学生端相同的规则从原始文字实时算出。
@@ -497,8 +518,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
             <li>
               选项正确：按<b>本题实际做的变式</b>判定（{stats.variantLabel}），不是一律按 A；分母＝参与人数
             </li>
-            <li>理由与事实相反：句子明确否定了事实（如“浓度并没有增大”）；分母＝参与人数</li>
-            <li>理由依据不足：只提压强或表述含糊，没说清浓度；分母＝参与人数</li>
+            <li>理由合理 / 明确相反 / 依据不足 / 无法判断：按<b>本题变式的题目级规则</b>判定，不用一套关键词规则套所有题</li>
             <li>
               原题与变式沿用同一错误推理：要求<b>两侧都有证据</b>——原题只提压强且未提浓度，变式也没说到浓度；
               分母＝参与人数
@@ -511,6 +531,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
       )}
 
       {/* 统计 + 课堂提问：桌面左右两栏，手机数字之后紧接提问 */}
+      {hasStats ? (
       <div className="grid gap-10 pt-6 lg:grid-cols-[1.15fr_0.85fr] lg:gap-12">
         <div>
           <div className="kicker mb-3">关键数字（分母已标注）</div>
@@ -551,6 +572,12 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
               <span>理由说清</span>
               <span className="num">
                 {stats.basisClear} / {stats.participants}
+              </span>
+            </div>
+            <div className="flex items-baseline justify-between gap-4">
+              <span>系统无法判断（不计入理由有误）</span>
+              <span className="num" data-role="basis-uncertain">
+                {stats.basisUncertain} / {stats.participants}
               </span>
             </div>
             <div className="flex items-baseline justify-between gap-4">
@@ -633,6 +660,14 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           </div>
         </aside>
       </div>
+      ) : (
+        <div className="mt-4 border border-line bg-[#FCFAF5] p-5" data-role="no-cohort-note">
+          <p className="text-sm text-ink-700">这道题暂未准备模拟班级数据。</p>
+          <p className="mt-1 text-[11.5px] text-ink-500">
+            没有数据时不显示选项答案、空统计和课堂建议，避免把默认值误读成结论。下面的本机记录仍然可用。
+          </p>
+        </div>
+      )}
 
       {/* 本机记录 */}
       <Card className="mt-4 p-5">
@@ -641,6 +676,25 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           <Badge tone="info">{local.length} 条已完成</Badge>
         </div>
         <p className="mt-1 text-[11px] text-ink-500">这台浏览器里真实走过的复盘，不与上面的模拟班级合并统计。</p>
+        {local.length > 0 && (
+          <p className="mt-1 text-[11px] text-ink-500" data-role="relation-summary">
+            变式关系（按题干与选项内容去重）：原题重做{' '}
+            {
+              local.filter((r) => {
+                const pr = r.practice ? practiceById(r.practice.id) : null;
+                return pr && r.subject && relationToOriginal(r.subject, pr) === '原题重做';
+              }).length
+            }{' '}
+            条 / 换题迁移{' '}
+            {
+              local.filter((r) => {
+                const pr = r.practice ? practiceById(r.practice.id) : null;
+                return pr && r.subject && relationToOriginal(r.subject, pr) === '换题迁移';
+              }).length
+            }{' '}
+            条
+          </p>
+        )}
         {local.length === 0 ? (
           <p className="mt-3 text-sm text-ink-500">
             还没有记录。
@@ -688,15 +742,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                         )}
                       </td>
                       <td className="py-2" data-role={`local-basis-${r.id}`}>
-                        {first
-                          ? first.basisVerdict === 'clear'
-                            ? '说清'
-                            : first.basisVerdict === 'opposite'
-                              ? '与事实相反'
-                              : first.basisVerdict === 'incomplete'
-                                ? '依据不足'
-                                : '无法判断'
-                          : '—'}
+                        {first ? verdictLabel(first.basisVerdict, first.judgeVersion) : '—'}
                       </td>
                       <td className="py-2" data-role={`local-confidence-${r.id}`}>
                         {first?.confidence
@@ -724,7 +770,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
           <Badge tone="muted">仅本机记录</Badge>
         </div>
         <p className="mt-1 text-[11px] text-ink-500">
-          只统计这台浏览器里真实留下的记录；缺少信心判断的显示「未记录」，不做推算。
+          范围：本机全部题目汇总（不区分题目）；只统计这台浏览器里真实留下的记录；缺少信心判断的显示「未记录」，不做推算。
         </p>
         {local.length === 0 ? (
           <p className="mt-3 text-sm text-ink-500">还没有记录。</p>
@@ -744,13 +790,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                   const rows = local.map((r) => {
                     const first = r.practiceAttempts?.[0];
                     const conf = first?.confidence;
-                    const perf = !first
-                      ? '无作答'
-                      : first.correct && first.basisVerdict === 'clear'
-                        ? '选项与理由均成立'
-                        : first.correct
-                          ? '选项正确但理由有误'
-                          : '选项错误';
+                    const perf = perfLabel(first as never);
                     return { conf, perf };
                   });
                   const buckets = new Map<string, number>();
@@ -765,13 +805,15 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
                     const advice =
                       conf === 'none'
                         ? '补记信心判断'
-                        : conf === 'sure' && perf === '选项与理由均成立'
+                        : perf === '选项与理由均成立'
                           ? '检查能否继续迁移'
-                          : conf === 'sure'
-                            ? '可能存在未察觉的理解困难'
-                            : conf === 'unsure' && perf === '选项与理由均成立'
-                              ? '可关注对自身掌握程度的判断'
-                              : '可能需要进一步教学支持';
+                          : perf === '选项正确但理由无法判断' || perf === '选项正确但理由无法判断（历史判定）'
+                            ? '建议进一步了解，不计为理由有误'
+                            : conf === 'sure'
+                              ? '可能存在未察觉的理解困难'
+                              : conf === 'unsure'
+                                ? '可关注对自身掌握程度的判断'
+                                : '可能需要进一步教学支持';
                     return (
                       <tr key={key} className="border-b border-line/60" data-role="calibration-row">
                         <td className="py-2">{confLabel}</td>
@@ -798,14 +840,7 @@ export function ReviewTeacherPage({ navigate }: { navigate: (path: string) => vo
             {local.slice(0, 5).map((r) => (
               <li key={r.id} className="border-l-2 border-brand-600 pl-3">
                 <div className="text-[11px] text-ink-500">
-                  {r.id} · 首次理由判定：
-                  {r.practiceAttempts?.[0]?.basisVerdict === 'clear'
-                    ? '说清'
-                    : r.practiceAttempts?.[0]?.basisVerdict === 'opposite'
-                      ? '与事实相反'
-                      : r.practiceAttempts?.[0]?.basisVerdict === 'incomplete'
-                        ? '依据不足'
-                        : '无法判断'}
+                  {r.id} · 首次理由判定：{verdictLabel(r.practiceAttempts?.[0]?.basisVerdict, r.practiceAttempts?.[0]?.judgeVersion)}
                 </div>
                 <p className="mt-1 text-[13.5px] text-ink-800">“{r.practiceAttempts?.[0]?.basis ?? '（无）'}”</p>
               </li>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { PRESET_PAPER } from '../data/paper';
+import { PRESET_PAPER, findPresetByContent } from '../data/paper';
 import { getQuestion } from '../data';
 import type { PaperQuestion } from '../data/paper';
 import { startReviewWithSubject } from '../lib/reviewStore';
@@ -113,13 +113,16 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
   const startImported = (paper: PaperFile, no: number) => {
     const q = paper.questions.find((item) => item.no === no);
     if (!q) return;
+    // 用内容指纹恢复预置卷里已核验的变式映射；题干/选项改动后匹配不到就不派题
+    const matched = findPresetByContent(q.stem, q.options);
     startReviewWithSubject(REVIEW_CASE_ID, {
       source: 'paper',
       paperNo: q.no,
       stem: q.stem,
       options: q.options,
       conditions: q.conditions.length ? q.conditions : [],
-      hasPractice: true,
+      hasPractice: !!matched?.practices && Object.keys(matched.practices).length > 0,
+      practices: matched?.practices as Record<string, string> | undefined,
     });
     navigate('#/review');
   };
@@ -256,13 +259,13 @@ export function ReviewPaperPage({ navigate }: { navigate: (path: string) => void
       <div className="border-t border-line">
         {current
           ? current.questions.map((q) => {
-              const t = analyzeSubject({ stem: q.stem, conditions: q.conditions }).topic;
+              const matched = findPresetByContent(q.stem, q.options);
               return (
                 <IndexRow
                   key={q.no}
                   no={q.no}
                   stem={q.stem}
-                  linked={topicHasPractice(t)}
+                  linked={!!matched?.practices && Object.keys(matched.practices).length > 0}
                   actionRole={`imported-pick-${q.no}`}
                   stemRole={`imported-stem-${q.no}`}
                   noRole={`imported-no-${q.no}`}

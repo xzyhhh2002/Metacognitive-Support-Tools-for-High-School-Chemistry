@@ -1,6 +1,7 @@
 import type { ReviewBranch, ReviewCause, ReviewDiagnosis, ReviewRecall } from '../types';
 import type { ReviewTopic, SubjectProfile } from './subject';
 import { subjectNoun, subjectPair } from './subject';
+import { parseStatements } from './basisJudge';
 
 /**
  * 讲评后复盘的演示分支引擎。
@@ -97,7 +98,7 @@ export function probesFor(
       ? ['回忆一下：你当时盯住的是温度，还是浓度？', '那个判断之后，你紧接着用了哪条规律？']
       : [
           `你判断的时候，看的是 ${noun} 的浓度变化，还是平衡常数随温度的变化？`,
-          '题目里的 ΔH 是正还是负，你当时确认了吗？',
+          '这道题是直接给了 ΔH，还是要由现象反推反应热？',
           '升温时正逆反应速率都变大，为什么平衡还会移动？',
         ];
   }
@@ -128,7 +129,7 @@ export function probesFor(
       : branch === 'unclear'
         ? ['回忆一下：你当时在题干里盯住的第一个词是什么？', '那个词之后，你紧接着想了什么？']
         : [
-            '恒压容器充入氩气以后，容器体积会怎么变？',
+            '恒压容器充入惰性气体以后，容器体积会怎么变？',
             `体积这样变，${noun} 的浓度是变大还是变小？`,
             `浓度这样变，平衡该往哪边移动？`,
           ];
@@ -139,7 +140,7 @@ export function probesFor(
       ? [
           `你是根据题目里的哪一处，判断${noun}浓度变大了？`,
           '题目给的条件是恒容还是恒压？',
-          `容器体积始终没变的时候，充入氩气会让${noun}的浓度变大吗？`,
+          `容器体积始终没变的时候，充入惰性气体会让${noun}的浓度变大吗？`,
         ]
       : branch === 'condition-missed'
         ? ['你漏掉的是题干里的哪个词？把它原样写下来。', '下次拿到这类题，你会先检查什么？', '这个检查，你打算放在读题的哪一步之前？']
@@ -351,35 +352,126 @@ export const CAUSE_LABEL: Record<ReviewCause, string> = {
 /* 追问的动态调整（P1-02）                                              */
 /* ------------------------------------------------------------------ */
 
+
 export type AnswerSignal =
-  | 'consistent' // 说清了“体积/浓度不变”这类与题目一致的关键点
-  | 'contradicts' // 说出了与题目相反的变化
+  | 'consistent' // 新回答支持“条件不变时浓度不变”等正确判断
+  | 'contradicts' // 新回答给出与题目事实相反的变化
+  | 'mixed' // 前后说法互相矛盾，或既有对齐又有冲突
   | 'pressure-only' // 只谈总压，没落到浓度
   | 'hedge' // 明确表示不确定
   | 'other';
 
+export interface EvidenceState {
+  verified?: 'consistent' | 'contradicted' | 'unclear';
+  statements?: { variable: string; dir: string }[];
+  /** 已连续说「不知道」的次数；第二次起允许跳过 */
+  hedges?: number;
+}
+
 const HEDGE_RE = /不确定|不清楚|说不好|不知道|记不清|可能|大概|也许/;
-const SAME_RE = /不变|没有变|没变|不移动/;
-const UP_RE = /(浓度|压强|总压).*(增大|变大|升高|变大)|(增大|变大).*(浓度)/;
 const PRESSURE_ONLY_RE = /压强|总压|压力/;
 
-/** 看学生这一轮回答落在哪一类，用于决定下一问 */
-export function classifyAnswer(text: string): AnswerSignal {
+/** 各情境的预期方向；没有列出的情境只做通用处理 */
+const EXPECT_BY_TOPIC: Record<string, Record<string, string>> = {
+  'inert-v': { volume: 'same', concentration: 'same', amount: 'same', shift: 'none' },
+  'inert-p': { volume: 'up', concentration: 'down', amount: 'same', shift: 'reverse' },
+  volume: { volume: 'down', concentration: 'up', amount: 'same', shift: 'forward' },
+};
+
+function normDir(dir: string): string {
+  return dir === 'none' ? 'same' : dir;
+}
+
+function sameDir(expected: string, actual: string): boolean {
+  return normDir(expected) === normDir(actual);
+}
+
+interface Analysis {
+  matched: string[];
+  mismatched: string[];
+  conflicts: string[];
+  statements: { variable: string; dir: string }[];
+}
+
+function analyzeStatements(topic: ReviewTopic, statements: { variable: string; dir: string }[]): Analysis {
+  const expected = EXPECT_BY_TOPIC[topic];
+  const matched: string[] = [];
+  const mismatched: string[] = [];
+  const conflicts: string[] = [];
+  if (!expected) return { matched, mismatched, conflicts, statements };
+
+  const byVar = new Map<string, Set<string>>();
+  for (const s of statements) {
+    if (!byVar.has(s.variable)) byVar.set(s.variable, new Set());
+    byVar.get(s.variable)!.add(s.dir);
+  }
+  for (const [v, dirs] of byVar) {
+    if (dirs.size > 1) conflicts.push(v);
+    const exp = expected[v];
+    if (!exp) continue;
+    for (const d of dirs) {
+      if (sameDir(exp, d)) {
+        if (!matched.includes(v)) matched.push(v);
+      } else if (!mismatched.includes(v)) {
+        mismatched.push(v);
+      }
+    }
+  }
+  return { matched, mismatched, conflicts, statements };
+}
+
+function mergeStatements(
+  prior: { variable: string; dir: string }[],
+  next: { variable: string; dir: string }[],
+): { variable: string; dir: string }[] {
+  const out = [...prior];
+  for (const s of next) {
+    if (!out.some((p) => p.variable === s.variable && p.dir === s.dir)) out.push(s);
+  }
+  return out;
+}
+
+/** 兼容旧调用：只看这句话本身落在哪一类 */
+export function classifyAnswer(text: string, topic?: ReviewTopic): AnswerSignal {
   const t = text.trim();
   if (!t) return 'hedge';
-  if (HEDGE_RE.test(t)) return 'hedge';
-  if (SAME_RE.test(t) && /体积|浓度|物质的量/.test(t)) return 'consistent';
-  if (UP_RE.test(t) && !SAME_RE.test(t)) return 'contradicts';
+  const stmts = parseStatements(t);
+  if (HEDGE_RE.test(t) && stmts.length === 0) return 'hedge';
+  if (topic && EXPECT_BY_TOPIC[topic]) {
+    const a = analyzeStatements(topic, stmts);
+    if (a.conflicts.length) return 'mixed';
+    if (a.mismatched.length && a.matched.length) return 'mixed';
+    if (a.mismatched.length) return 'contradicts';
+    if (a.matched.length) return 'consistent';
+    if (stmts.some((s) => s.variable === 'pressure')) return 'pressure-only';
+    return 'other';
+  }
+  if (/不变|没有变|没变|不移动/.test(t) && /体积|浓度|物质的量/.test(t)) return 'consistent';
   if (PRESSURE_ONLY_RE.test(t) && !CONCENTRATION_RE.test(t)) return 'pressure-only';
   return 'other';
 }
 
+interface VerifiedResult {
+  text: string;
+  closing: boolean;
+  signal: AnswerSignal;
+  verified: 'consistent' | 'contradicted' | 'unclear';
+  statements: { variable: string; dir: string }[];
+}
+
+function verifyFrom(analysis: Analysis): 'consistent' | 'contradicted' | 'unclear' {
+  if (analysis.conflicts.length) return 'unclear';
+  if (analysis.matched.length && analysis.mismatched.length) return 'unclear';
+  if (analysis.matched.length) return 'consistent';
+  if (analysis.mismatched.length) return 'contradicted';
+  return 'unclear';
+}
+
 /**
- * 下一问：先看学生刚才说了什么，再决定问什么。
- * - 自报漏读条件的学生，第一轮回答用来验证这个假设；
- * - 回答暴露概念错误时，转入概念追问，而不是继续问读题习惯；
- * - 说不清时给一个更小的台阶；
- * - 超过 3 轮就收束，避免来回重复。
+ * 下一问：把前几轮的说法与新回答合在一起看。
+ * - 新回答无法解释为明确证据时，保留上一轮结论，不用「other」抹掉已有依据；
+ * - 发现同一变量前后矛盾时，请学生澄清，不直接肯定；
+ * - 「体积不变但浓度增大」这类混合说法，不判为「说清了」。
  */
 export function nextProbe(
   topic: ReviewTopic,
@@ -388,73 +480,76 @@ export function nextProbe(
   studentText: string,
   index: number,
   basis = '',
-): { text: string; closing: boolean; signal: AnswerSignal; verified?: 'consistent' | 'contradicted' | 'unclear' } {
-  const signal = classifyAnswer(studentText);
+  state: EvidenceState = {},
+): VerifiedResult {
   const noun = subjectNoun(profile);
+  const newStmts = parseStatements(studentText);
+  const merged = mergeStatements(state.statements ?? [], newStmts);
+  const analysis = analyzeStatements(topic, merged);
+  const verified = verifyFrom(analysis);
+
+  let signal: AnswerSignal;
+  if (HEDGE_RE.test(studentText) && newStmts.length === 0) signal = 'hedge';
+  else if (newStmts.length === 0) signal = 'other';
+  else if (analysis.conflicts.length || (analysis.matched.length && analysis.mismatched.length)) signal = 'mixed';
+  else if (analysis.mismatched.length) signal = 'contradicts';
+  else if (analysis.matched.length) signal = 'consistent';
+  else if (newStmts.some((s) => s.variable === 'pressure')) signal = 'pressure-only';
+  else signal = 'other';
+
+  const done = (text: string, closing = false): VerifiedResult => ({ text, closing, signal, verified, statements: merged });
 
   if (index >= 3) {
-    return {
-      text: '先停在这里。把你这几轮的说法和练习题放在一起看，比我继续问更有用。',
-      closing: true,
-      signal,
-      verified: signal === 'consistent' ? 'consistent' : signal === 'contradicts' ? 'contradicted' : 'unclear',
-    };
+    return done('先停在这里。把你这几轮的说法和练习题放在一起看，比我继续问更有用。', true);
+  }
+  if (signal === 'hedge' && (state.hedges ?? 0) >= 1) {
+    return done('没关系，这里可以先跳过。直接进入下一步，按你现在的判断选一个困难类型。', true);
   }
 
   if (branch === 'condition-missed') {
-    if (signal === 'consistent') {
-      return {
-        text: `这一步说清了。那这道题的「${profile.condition}」，具体限制了哪个量不变？`,
-        closing: false,
-        signal,
-        verified: 'consistent',
-      };
+    if (analysis.conflicts.length) {
+      return done('你前后对同一个量给了两种说法，先别改结论：按体积和浓度的关系，哪一句需要再检查？');
+    }
+    if (signal === 'mixed') {
+      return done('你写的两句对不上——体积和浓度是连着的。先想一下：体积不变时，参与反应气体的浓度会变吗？');
     }
     if (signal === 'contradicts') {
-      return {
-        text: '你说浓度会变大——容器体积并没有变，多出来的是不参与反应的气体，那浓度为什么会变大？',
-        closing: false,
-        signal,
-        verified: 'contradicted',
-      };
+      const wrong = analysis.mismatched[0];
+      const fact =
+        topic === 'inert-p'
+          ? '恒压充入惰性气体时体积会变大，参与反应气体的浓度会变小'
+          : topic === 'volume'
+            ? '压缩体积时各组分浓度同倍增大'
+            : '恒容充入惰性气体时体积不变，参与反应气体的浓度也不变';
+      return done(`你写的「${wrong}」和这一步对不上：${fact}。再核对一次，这个量到底怎么变？`);
+    }
+    if (signal === 'consistent') {
+      return done(
+        topic === 'inert-p'
+          ? `这一步对上了。保持压强不变、充入惰性气体后，${noun} 的物质的量和容器体积分别怎样变？`
+          : `这一步对上了。保持体积不变、充入惰性气体后，${noun} 的物质的量和容器体积分别怎样变？`,
+      );
     }
     if (signal === 'pressure-only') {
-      return {
-        text: `总压确实变了。要判断平衡，需要落到 ${noun} 的浓度上：它的物质的量和体积各变了吗？`,
-        closing: false,
-        signal,
-        verified: 'unclear',
-      };
+      return done(
+        `总压确实变了。要判断平衡，需要落到 ${noun} 的浓度上：它的物质的量和体积各变了吗？`,
+      );
     }
     if (signal === 'hedge') {
-      return {
-        text: '没关系。先看一个更小的点：保持体积不变，充入氩气后，氮气的物质的量变了吗？',
-        closing: false,
-        signal,
-        verified: 'unclear',
-      };
+      return done(`没关系。先看一个更小的点：保持体积不变，充入惰性气体后，${noun} 的物质的量变了吗？`);
     }
-    return {
-      text: `回到题干：这次改变的是容器条件，还是参与反应气体的量？${noun} 的浓度跟着变了吗？`,
-      closing: false,
-      signal,
-      verified: 'unclear',
-    };
+    // 新回答没有可解释的证据（例如只答「体积。」）：沿用上一轮结论，不再追问同一个问题
+    if (verified === 'consistent') {
+      return done(`再看下一步：保持容器条件不变后，${noun} 的浓度会跟着变吗？还是你想要再核对哪个量？`);
+    }
+    return done(`回到题干：这次改变的是容器条件，还是参与反应气体的量？${noun} 的浓度跟着变了吗？`);
   }
 
   if (signal === 'hedge') {
-    return {
-      text: '说不清也可以。先挑一个你比较有把握的量：体积、浓度、还是平衡方向？',
-      closing: false,
-      signal,
-    };
+    return done('说不清也可以。先挑一个你比较有把握的量：体积、浓度、还是平衡方向？');
   }
-  if (signal === 'contradicts') {
-    return {
-      text: `你刚才说的变化方向和题目条件对不上。再核对一次：${noun} 的浓度到底是变大还是变小？`,
-      closing: false,
-      signal,
-    };
+  if (signal === 'contradicts' || signal === 'mixed') {
+    return done(`你刚才说的变化方向和题目条件对不上。再核对一次：${noun} 的浓度到底是变大还是变小？`);
   }
-  return { ...probeAt(topic, branch, profile, index, basis), signal };
+  return done(probeAt(topic, branch, profile, index, basis).text);
 }

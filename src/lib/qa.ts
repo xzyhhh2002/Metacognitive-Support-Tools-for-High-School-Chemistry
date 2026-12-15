@@ -3,7 +3,8 @@ import { judgePracticeBasis } from '../ai/basisJudge';
 import { kcsFor, stepsFor, analyzeSubject } from '../ai/subject';
 import { cohortStats, COHORT } from '../data/reviewCohort';
 import { PRACTICES, practiceById } from '../data/practice';
-import { PRESET_PAPER } from '../data/paper';
+import { PRESET_PAPER, findPresetByContent } from '../data/paper';
+import { relationToOriginal } from '../data/practice';
 
 /**
  * 仅供验收使用的调试钩子。
@@ -41,5 +42,7 @@ export function installQaHooks(): void {
     practices: PRACTICES,
     practiceById,
     paper: PRESET_PAPER,
+    findPresetByContent,
+    relationToOriginal,
   };
 }

@@ -44,6 +44,10 @@ export interface JudgementSpec {
   contradictions?: Misconception[];
   /** 计算题中不允许出现的数值（与正确答案冲突） */
   forbiddenNumbers?: string[];
+  /** 必须命中的 mustMention 组下标（只命中结论不算完整依据） */
+  coreGroups?: number[];
+  /** 计算题的预期结果；只在文本给出了 K/结果数值时比较 */
+  expectedResult?: { value: number; tolerance: number; label: string };
 }
 
 export interface PracticeItem {
@@ -325,13 +329,14 @@ export const PRACTICES: PracticeItem[] = [
         ['K', '平衡常数'],
       ],
       minGroups: 2,
+      coreGroups: [0, 1],
+      expectedResult: { value: 4.0, tolerance: 0.15, label: '4.0' },
       misconceptions: [
-        { re: /21\.8|11\.7|1\.96|0\.20²\s*\/\s*0\.20²|=\s*1(?![0-9.])/ , label: '先算平衡浓度 0.10，再代入 K，结果约 4.0' },
+        { re: /21\.8|11\.7|1\.96/, label: '先算平衡浓度 0.10，再代入 K，结果约 4.0' },
       ],
-      forbiddenNumbers: ['21.8', '1.96', '11.7', '49', '0.25'],
     },
     verified: true,
-    origin: '预置试卷第 7 题同源（更换数值）',
+    origin: '预置试卷第 7 题的同型变式（数值不同）',
   },
   {
     /* 旧数值版本保留为回归样例，不再派题 */
@@ -361,8 +366,9 @@ export const PRACTICES: PracticeItem[] = [
         ['K', '平衡常数'],
       ],
       minGroups: 2,
+      coreGroups: [0, 1],
+      expectedResult: { value: 21.8, tolerance: 0.6, label: '21.8' },
       misconceptions: [{ re: /11\.7|49|1\.4/, label: '先算平衡浓度 0.03，再代入 K 表达式，结果约 21.8' }],
-      forbiddenNumbers: ['1.96', '1.4', '11.7', '49'],
     },
     verified: true,
     origin: '旧版第 7 题（保留回归）',
@@ -381,11 +387,11 @@ export const PRACTICES: PracticeItem[] = [
       { key: 'A', text: '容器内压强不再随时间改变' },
       { key: 'B', text: '混合气体的平均摩尔质量不再改变' },
       { key: 'C', text: '各组分浓度不再随时间改变' },
-      { key: 'D', text: '单位时间内生成 1 mol H₂ 的同时消耗 1 mol I₂' },
+      { key: 'D', text: '单位时间内消耗 1 mol H₂ 的同时消耗 1 mol I₂' },
     ],
     answer: 'C',
     explanation:
-      '反应前后气体分子数不变，所以压强、平均摩尔质量始终不变，不能用来判断平衡。能说明达到平衡的是“各组分浓度不再随时间改变”。D 中生成 H₂ 与消耗 I₂ 都是逆反应方向，不能说明正逆速率相等。',
+      '反应前后气体分子数不变，所以压强、平均摩尔质量始终不变，不能用来判断平衡。能说明达到平衡的是“各组分浓度不再随时间改变”。D 中消耗 H₂ 与消耗 I₂ 都反映正反应，不能判断正逆速率相等。',
     contrast: '先看反应前后气体分子数是否改变：Δn=0 时，压强和平均摩尔质量恒不变，不能作判据。',
     judgement: {
       kind: 'reasoning',
@@ -403,7 +409,7 @@ export const PRACTICES: PracticeItem[] = [
         },
       ],
       contradictions: [
-        { re: /(?<!不)(为零|是零)|速率为零(?!不)/, label: '动态平衡时正逆反应速率相等但不为零' },
+        { re: /(反应速率|速率)[^。；，]{0,8}(为零|是零|都是\s*0|均为\s*0|为\s*0|等于\s*0|=+\s*0(?![\d.]))/, label: '动态平衡时正逆反应速率相等但不为零' },
       ],
     },
     verified: true,
@@ -475,13 +481,29 @@ export const PRACTICES: PracticeItem[] = [
         { re: /催化剂.*(改变|增大|减小).*K|K.*催化剂/, label: '催化剂只改变反应速率，不改变平衡常数' },
       ],
       contradictions: [
-        { re: /(压强|加压|压缩).{0,12}气体分子数(增多|增加)|向气体分子数(增多|增加)的方向/, label: '加压时平衡向气体分子数减少的方向移动' },
+        { re: /(压强|加压|压缩|加压|增大压强)[^。；，]{0,14}(气体(的)?(分子数|物质的量)|气体)[^。；，]{0,6}(更多|增多|多的一边|多的一侧)|向气体(的)?(分子数|物质的量)(增多|更多|多)的(方向|一边|一侧)/, label: '加压时平衡向气体分子数减少的方向移动' },
       ],
     },
     verified: true,
     origin: '预置试卷第 8 题同源（工业条件）',
   },
 ];
+
+const stripPunct = (s: string) => s.replace(/\s+/g, '').replace(/[，。、；：,.;:！？!?"“”‘’（）()]/g, '');
+
+export type PracticeRelation = '原题重做' | '换题迁移';
+
+/** 用题干与选项内容（不是 ID）判断变式是否与原题相同，用于分开统计 */
+export function relationToOriginal(
+  subject: { stem: string; options: { key: string; text: string }[] },
+  practice: { stem: string; options: { key: string; text: string }[] },
+): PracticeRelation {
+  const sameStem = stripPunct(subject.stem) === stripPunct(practice.stem);
+  const sameOptions =
+    subject.options.map((o) => stripPunct(o.text)).join('|') ===
+    practice.options.map((o) => stripPunct(o.text)).join('|');
+  return sameStem && sameOptions ? '原题重做' : '换题迁移';
+}
 
 export function practiceById(id: string | undefined | null): PracticeItem | null {
   if (!id) return null;

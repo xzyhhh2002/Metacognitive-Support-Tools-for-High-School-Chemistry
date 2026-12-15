@@ -19,7 +19,7 @@ import {
 import { getQuestion } from '../data';
 import { REVIEW_CASE_ID, REVIEW_SOURCE_ID } from '../data/review';
 import { kcsFor, stepLabel, stepsFor } from '../ai/subject';
-import { pickPracticeFor, practiceById, topicHasPractice } from '../data/practice';
+import { pickPracticeFor, practiceById, relationToOriginal, topicHasPractice } from '../data/practice';
 import { judgePracticeBasis } from '../ai/basisJudge';
 import { analyzeSubject } from '../ai/subject';
 import type { PracticeItem } from '../data/practice';
@@ -97,6 +97,8 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const [practiceChoice, setPracticeChoice] = useState(record.practice?.answer ?? '');
   const [practiceBasis, setPracticeBasis] = useState(record.practice?.basis ?? '');
   const [strategy, setStrategy] = useState(record.strategy ?? '');
+  const rewriting = (record.practiceAttempts?.length ?? 0) > 0;
+  const firstConfidence = record.practiceAttempts?.[0]?.confidence;
   const [confidence, setConfidence] = useState<'sure' | 'maybe' | 'unsure' | null>(
     (record.practiceAttempts?.[record.practiceAttempts.length - 1]?.confidence as 'sure' | 'maybe' | 'unsure' | undefined) ?? null,
   );
@@ -120,6 +122,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
     : null;
   const practice: PracticeItem | null = cause ? pickPracticeFor(profile.topic, cause, subject.practices) : null;
   const practiceJudged = practice ? judgePracticeBasis(practice, practiceResult?.basis ?? '') : null;
+  const relation = practice ? relationToOriginal(subject, practice) : null;
   const basisVerdict = practiceJudged ?? { verdict: 'uncertain' as const, label: '', needsCheck: false };
 
   /* ------------------------- 一、还原想法 ------------------------- */
@@ -172,7 +175,11 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
   const send = (raw: string) => {
     if (!dialogue || dialogue.finishedAt || !raw.trim()) return;
     const answers = dialogue.answers + 1;
-    const next = nextProbe(profile.topic, dialogue.branch, profile, raw, answers, recall?.basis ?? '');
+    const next = nextProbe(profile.topic, dialogue.branch, profile, raw, answers, recall?.basis ?? '', {
+      verified: dialogue.verified,
+      statements: dialogue.evidence,
+      hedges: dialogue.hedges,
+    });
     persist({
       ...record,
       dialogue: {
@@ -189,7 +196,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           },
         ],
         answers,
-        verified: next.verified ?? dialogue.verified,
+        verified: next.verified,
+        evidence: next.statements,
+        hedges: (dialogue.hedges ?? 0) + (next.signal === 'hedge' ? 1 : 0),
         finishedAt: next.closing ? nowIso() : undefined,
       },
     });
@@ -225,8 +234,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
       basis: practiceBasis.trim(),
       correct: ok,
       basisVerdict: judgement.verdict,
-      confidence: confidence ?? undefined,
+      confidence: (previous[0]?.confidence ?? confidence) ?? undefined,
       practiceId: practice.id,
+      judgeVersion: 2,
       // 已经有作答记录时，这一次是“看过提示后的改写”
       afterHint: previous.length > 0,
       submittedAt: nowIso(),
@@ -713,7 +723,9 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                     <p className="mb-2 text-[11.5px] text-ink-500" data-role="cause-suggestion">
                       系统根据你刚才的回答，倾向
                       <b className="mx-1 text-brand-700">
-                        {CAUSE_LABEL[suggestCause(dialogue.verified) ?? 'concept']}
+                        {profile.topic === 'temperature' && suggestCause(dialogue.verified) === 'concentration'
+                        ? '推理步骤'
+                        : CAUSE_LABEL[suggestCause(dialogue.verified) ?? 'concept']}
                       </b>
                       ；你可以按自己的判断改。
                     </p>
@@ -778,13 +790,13 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   <div>
                     <dt className="text-[11px] text-ink-500">按你的原话，练习方向放在</dt>
                     <dd className="mt-1 text-ink-800" data-role="summary-cause">
-                      {CAUSE_LABEL[cause]}
+                      {profile.topic === 'temperature' && cause === 'concentration' ? '推理步骤' : CAUSE_LABEL[cause]}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[11px] text-ink-500">下一条练习</dt>
                     <dd className="mt-1 border-l-2 border-brand-600 bg-brand-50 px-3 py-2 font-serif text-[14.5px] text-brand-900" data-role="summary-practice">
-                      {practice ? `${practice.tag}：${practice.reason}` : '暂无可匹配的练习'}
+                      {practice ? `${practice.tag}${relation ? ` · ${relation}` : ''}` : '暂无可匹配的练习'}
                     </dd>
                   </div>
                 </dl>
@@ -813,9 +825,11 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
           {record.stage === 'variant' && (
             <section className="border-t border-line pt-6">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-sm font-semibold text-ink-800">同类练习 · 不给提示</h3>
+                <h3 className="text-sm font-semibold text-ink-800">
+                  {rewriting ? '同类练习 · 看过提示后改写' : '同类练习 · 首次独立作答'}
+                </h3>
                 <div className="flex items-center gap-2">
-                  <Badge tone="warn">独立作答</Badge>
+                  <Badge tone={rewriting ? 'info' : 'warn'}>{rewriting ? '改写' : '首次独立作答'}</Badge>
                 </div>
               </div>
 
@@ -896,40 +910,56 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
                   <div className="mt-5" data-role="variant-confidence">
                     <div className="label">你有多大把握能独立完成这道题？</div>
-                    <div className="mt-2 flex flex-wrap gap-2">
-                      {([
-                        ['sure', '有把握，也能解释原因'],
-                        ['maybe', '大致知道怎么做'],
-                        ['unsure', '不太确定'],
-                      ] as const).map(([value, label]) => (
-                        <button
-                          key={value}
-                          type="button"
-                          data-role={`variant-confidence-${value}`}
-                          aria-pressed={confidence === value}
-                          onClick={() => setConfidence(value)}
-                          className={cn(
-                            'border px-3 py-1.5 text-[12.5px] transition-colors',
-                            confidence === value
-                              ? 'border-brand-600 bg-brand-50 text-brand-800'
-                              : 'border-line bg-white text-ink-700 hover:border-brand-300',
-                          )}
-                        >
-                          {label}
-                        </button>
-                      ))}
-                    </div>
+                    {rewriting ? (
+                      <p className="mt-2 text-[12px] text-ink-600" data-role="confidence-locked">
+                        第一次作答时记录的信心是「
+                        {firstConfidence === 'sure'
+                          ? '有把握，也能解释原因'
+                          : firstConfidence === 'maybe'
+                            ? '大致知道怎么做'
+                            : firstConfidence === 'unsure'
+                              ? '不太确定'
+                              : '未记录'}
+                        」，改写时不重新选择。
+                      </p>
+                    ) : (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {([
+                          ['sure', '有把握，也能解释原因'],
+                          ['maybe', '大致知道怎么做'],
+                          ['unsure', '不太确定'],
+                        ] as const).map(([value, label]) => (
+                          <button
+                            key={value}
+                            type="button"
+                            data-role={`variant-confidence-${value}`}
+                            aria-pressed={confidence === value}
+                            onClick={() => setConfidence(value)}
+                            className={cn(
+                              'border px-3 py-1.5 text-[12.5px] transition-colors',
+                              confidence === value
+                                ? 'border-brand-600 bg-brand-50 text-brand-800'
+                                : 'border-line bg-white text-ink-700 hover:border-brand-300',
+                            )}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] text-ink-500">提交前不提供答案、解析或提示；这是一道预设变式。</span>
+                    <span className="text-[11px] text-ink-500">
+                      {rewriting ? '这次是看过反馈后的改写；首次作答会单独保留。' : '提交前不提供答案、解析或提示；这是一道预设变式。'}
+                    </span>
                     <Button
                       variant="primary"
                       data-role="variant-submit"
-                      disabled={!practiceChoice || !practiceBasis.trim() || !confidence}
+                      disabled={!practiceChoice || !practiceBasis.trim() || (!rewriting && !confidence)}
                       onClick={submitPractice}
                     >
-                      提交并看结果
+                      {rewriting ? '提交改写' : '提交并看结果'}
                     </Button>
                   </div>
                 </>
@@ -969,7 +999,7 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
                   </div>
                   <div className="border border-line bg-[#FCFAF5] p-3">
                     <div className="text-[11px] text-ink-500">
-                      练习（{practice?.tag ?? '暂无匹配'}）你的理由
+                      练习（{practice?.tag ?? '暂无匹配'}{relation ? ` · ${relation}` : ''}）你的理由
                     </div>
                     <p className="mt-1 text-sm text-ink-800" data-role="result-variant">
                       {practiceResult?.basis || '（本次暂无匹配练习）'}
@@ -1094,25 +1124,35 @@ export function ReviewPage({ navigate, bankId }: { navigate: (path: string) => v
 
               {(record.practiceAttempts?.length ?? 0) > 1 && (
                 <section className="border-t border-line pt-6" data-role="attempts-history">
-                  <h3 className="mb-1 text-sm font-semibold text-ink-800">两次作答都在这里</h3>
+                  <h3 className="mb-1 text-sm font-semibold text-ink-800">共 {record.practiceAttempts?.length} 次作答</h3>
                   <p className="mb-3 text-[11px] text-ink-500">
-                    第一次是独立作答，第二次是看过提示后的修改；系统不会用后一次覆盖前一次。
+                    第一次是独立作答，之后的每一次都是看过提示后的改写；系统不会用后一次覆盖前一次。
                   </p>
                   <ol className="space-y-3">
                     {record.practiceAttempts!.map((a, i) => (
                       <li key={`${a.submittedAt}-${i}`} className="border border-line bg-[#FCFAF5] p-3">
                         <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink-500">
                           <Badge tone={a.afterHint ? 'info' : 'muted'}>
-                            {a.afterHint ? '看提示后改写' : '首次独立作答'}
+                            {a.afterHint ? '看提示后改写' : '首次独立表现'}
                           </Badge>
                           <span>选项 {a.choice}</span>
                           <Badge tone={a.correct ? 'good' : 'bad'}>{a.correct ? '选项正确' : '选项错误'}</Badge>
-                          <Badge tone={a.basisVerdict === 'clear' ? 'good' : a.basisVerdict === 'opposite' ? 'bad' : 'warn'}>
+                          <Badge
+                            tone={
+                              a.basisVerdict === 'clear'
+                                ? 'good'
+                                : a.basisVerdict === 'opposite'
+                                  ? 'bad'
+                                  : 'warn'
+                            }
+                          >
                             {a.basisVerdict === 'clear'
                               ? '理由说清'
                               : a.basisVerdict === 'opposite'
                                 ? '理由与事实相反'
-                                : '理由依据不足'}
+                                : a.basisVerdict === 'incomplete'
+                                  ? '理由依据不足'
+                                  : '理由无法判断'}
                           </Badge>
                         </div>
                         <p className="mt-1.5 text-sm text-ink-800">“{a.basis}”</p>

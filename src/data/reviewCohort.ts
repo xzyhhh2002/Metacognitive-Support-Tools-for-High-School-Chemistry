@@ -201,7 +201,7 @@ export function cohortStats(questionNo = 3): CohortStats {
 export const CLASSROOM_QUESTION: Record<number, string> = {
   3: '恒温恒容与恒温恒压两种情况下充入氩气，氮气浓度分别怎样变？为什么一个不移动、一个逆向移动？',
   4: '都是恒温下充入氩气，为什么恒容时平衡不动，恒压时会向逆反应方向移动？',
-  5: '压缩体积和升高温度都能让颜色变深，这两条路子里 NO₂ 的浓度各自怎么变？',
+  5: '升温与降温时 NO₂ 浓度分别怎样变？为什么颜色变化相反？',
 };
 
 export const QUESTION_STATS_AVAILABLE = Object.keys(COHORT_BY_QUESTION).map(Number);
