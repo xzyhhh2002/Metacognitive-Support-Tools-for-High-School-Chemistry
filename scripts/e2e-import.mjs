@@ -137,6 +137,7 @@ await waitFor(S, has('recap-next'), '核对');
 await click(S, 'recap-next');
 await waitFor(S, has('ai-turn'), '追问');
 for (const t of ['我觉得是这样', '因为题目这样写', '我还是这样想']) {
+  if (!(await S.ev(has('dialogue-input')))) break;
   await setValue(S, 'dialogue-input', t);
   await click(S, 'dialogue-send');
   await sleep(250);
