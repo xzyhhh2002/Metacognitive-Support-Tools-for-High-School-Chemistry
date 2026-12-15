@@ -87,6 +87,7 @@ async function runCase(label, no, diag, choice, basis, expectFeedbackWords, expe
   await click('recap-next');
   await waitFor(has('ai-turn'), '追问');
   for (const t of ['我觉得是这样', '因为题目这样写', '我还是这样想']) {
+    if (!(await ev(has('dialogue-input')))) break;
     await setValue('dialogue-input', t);
     await click('dialogue-send');
     await sleep(250);

@@ -114,7 +114,8 @@ async function toDialogue(no, choice, basis) {
 
 async function answer(rounds) {
   for (const t of rounds) {
-    await waitFor(has('dialogue-input'), '追问输入框');
+    // 进入纠错分支时可能提前收束（预设追问只有 2–3 条），提前结束时不再等输入框
+    if (!(await ev(has('dialogue-input')))) break;
     await setValue('dialogue-input', t);
     await click('dialogue-send');
     await sleep(300);
